@@ -2,6 +2,8 @@
 address = "localhost"
 port = 8501
 maxUploadSize = 1000
+# Do not ask for an email address in the Terminal window on the first start.
+showEmailPrompt = false
 
 [browser]
 gatherUsageStats = false
