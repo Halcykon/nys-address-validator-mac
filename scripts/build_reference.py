@@ -1,7 +1,7 @@
 """Build data/ny_addresses.duckdb from the NYS Address Points (SAM) file.
 
-Usage (Windows, in the project folder):
-    python scripts\\build_reference.py "C:\\Downloads\\NYS_Address_Points.csv"
+Usage (Mac, in the project folder):
+    .venv/bin/python scripts/build_reference.py ~/Downloads/NYS_Address_Points.csv
 
 Accepted input: .csv, .parquet, or (with the DuckDB spatial extension,
 downloaded once on first use) a file geodatabase / shapefile / GeoJSON.

@@ -1,7 +1,7 @@
 """Add the NYC PAD address file to data/ny_addresses.duckdb.
 
 Run build_reference.py first. Then:
-    python scripts\\build_pad.py "C:\\Downloads\\pad26a\\bobaadr.txt"
+    .venv/bin/python scripts/build_pad.py ~/Downloads/pad26a/bobaadr.txt
 
 Street-name aliases come from the Street Name Dictionary file in the same
 zip (snd*.txt, for example snd26Ccow.txt). The script finds it next to

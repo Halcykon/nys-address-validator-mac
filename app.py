@@ -1,6 +1,6 @@
 """NY Address Validator - local web page (Streamlit).
 
-Start:  streamlit run app.py   (or double-click "Start Validator.bat")
+Start:  streamlit run app.py   (or double-click "Start Validator.command")
 """
 from __future__ import annotations
 
@@ -49,7 +49,7 @@ with st.sidebar:
     st.header("Reference data")
     db = DB_MAIN if DB_MAIN.exists() else (DB_SAMPLE if DB_SAMPLE.exists() else None)
     if db is None:
-        st.error("No reference database. Run `scripts\\build_reference.py` first (see README).")
+        st.error("No reference database. Double-click \"Build Reference.command\" first (see README).")
         st.stop()
     matcher = get_matcher(str(db))
     if db == DB_SAMPLE:
@@ -66,7 +66,7 @@ with st.sidebar:
         st.caption(f"Ranges: {int(matcher.meta.get('pad_ranges', 0)):,} · "
                    f"aliases: {int(matcher.meta.get('pad_aliases', 0)):,}")
     else:
-        st.caption("Not loaded. Drag bobaadr.txt onto \"Add NYC PAD.bat\" to add NYC "
+        st.caption("Not loaded. Double-click \"Add NYC PAD.command\" to add NYC "
                    "street aliases, BBL, and BIN.")
 
     st.header("NYC Geosupport")

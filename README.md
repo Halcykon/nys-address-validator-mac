@@ -1,4 +1,4 @@
-# NY Address Validator
+# NY Address Validator (Mac)
 
 A local tool that checks New York State addresses in CSV files.
 
@@ -39,16 +39,48 @@ The tool does not check apartment or unit numbers. It copies them to the output.
 
 ## Requirements
 
-- Windows 10 or 11.
-- Python 3.10 or newer from python.org. Select "Install for current user". You do not need admin rights.
+- macOS 12 (Monterey) or newer, on an Apple silicon (M1 or newer) or an Intel Mac.
+- Python 3.10 or newer from python.org. The Python that comes with macOS is
+  too old, and the tool does not use it.
 - About 2 GB of free disk space for the statewide data.
-- Admin rights are NOT necessary.
+
+This is the Mac version of the tool. The Windows version is in the
+`nys-address-validator` repository.
 
 ## Setup (one time)
 
-1. Copy this folder to your computer, for example to `C:\Users\<you>\ny-address-validator`.
-2. Double-click **Start Validator.bat**. On the first start, it installs the Python packages into the `.venv` folder (1-2 minutes). Then your browser opens the tool. The tool uses a small **synthetic** sample database until you do step 3.
-3. Get the real statewide data:
+1. Install Python:
+   1. Go to https://www.python.org/downloads/macos/ and download the
+      newest "macOS 64-bit universal2 installer" for Python 3.13 (or newer).
+   2. Open the downloaded `.pkg` file and do the steps of the installer.
+      The installer asks for your Mac password. If you do not have admin
+      rights on your Mac, ask your IT department to install Python.
+2. Get the tool:
+   1. On the GitHub page of this repository, click **Code**, then
+      **Download ZIP**.
+   2. Double-click the ZIP file in your Downloads folder. This makes a
+      folder, for example `nys-address-validator-mac-main`.
+   3. Move the folder to a permanent location, for example your
+      Documents folder.
+3. Allow the launchers to open (one time only). macOS blocks files from
+   the internet that are not from the App Store. Do these steps:
+   1. Open **Terminal** (in Applications, Utilities).
+   2. Type `xattr -dr com.apple.quarantine ` (with a space at the end). Do
+      not press Return yet.
+   3. Drag the tool folder from Finder into the Terminal window. Then
+      press Return. You see no message. This is correct.
+   4. Close Terminal.
+
+   If you do not do step 3, macOS shows "Apple could not verify ... is
+   free of malware" when you double-click a launcher. Then click **Done**,
+   open **System Settings**, **Privacy & Security**, scroll down, and
+   click **Open Anyway** next to the name of the file.
+4. Double-click **Start Validator.command**. A Terminal window opens. If
+   macOS asks if Terminal can get access to files in your Documents
+   folder, click **Allow**. On the first start, it installs the Python packages into the `.venv`
+   folder (1-2 minutes). Then your browser opens the tool. The tool uses a
+   small **synthetic** sample database until you do step 5.
+5. Get the real statewide data:
    1. Go to the NYS GIS Resource Hub, NYS Address Points page:
       https://gis.ny.gov/streets-addresses
       (About the data: https://gis.ny.gov/streets-addresses-faqs)
@@ -59,11 +91,15 @@ The tool does not check apartment or unit numbers. It copies them to the output.
       click **Download**, and select CSV. To download only the counties
       that you need, apply a filter first
       (https://gis.ny.gov/how-download-filtered-data-nys-gis-resource-hub).
-   3. Drag the downloaded CSV file onto **Build Reference.bat**. This makes `data\ny_addresses.duckdb`. It can take several minutes.
+   3. Double-click **Build Reference.command**. A Terminal window opens and
+      asks for the file. Drag the downloaded CSV file from Finder into the
+      Terminal window, then press Return. This makes
+      `data/ny_addresses.duckdb`. It can take several minutes.
       If you have only the .gdb file: unzip it and drag the `.gdb` folder
-      onto **Build Reference.bat**. The first time, the build downloads the
-      DuckDB spatial extension, so it needs an internet connection.
-4. Close the black window and start **Start Validator.bat** again. The sidebar shows the new data and its date.
+      into the window. The first time, the build downloads the DuckDB
+      spatial extension, so it needs an internet connection.
+6. Close the validator window and double-click **Start Validator.command**
+   again. The sidebar shows the new data and its date.
 
 If some rows in the CSV file are damaged (for example, a stray quote character),
 the build skips them and shows how many it skipped, with examples. If the file
@@ -71,34 +107,53 @@ has x/y coordinates in meters (UTM zone 18N or Web Mercator), the build changes
 them to latitude and longitude.
 
 If the build script cannot find the columns, it shows the column names. Then
-give the names yourself, for example:
+give the names yourself. In Terminal, in the tool folder, type for example:
 
 ```
-.venv\Scripts\python.exe scripts\build_reference.py file.csv --map house=AddressNumber --map zip=ZipCode
+.venv/bin/python scripts/build_reference.py file.csv --map house=AddressNumber --map zip=ZipCode
 ```
 
-5. Optional, for NYC: add the NYC PAD file (see "NYC PAD" below).
+7. Optional, for NYC: add the NYC PAD file (see "NYC PAD" below).
 
-Update the data each quarter: do step 3 again. Then do step 5 again,
-because step 3 makes a new database file.
+Update the data each quarter: do step 5 again. Then do step 7 again,
+because step 5 makes a new database file.
+
+### To stop the validator
+
+Close the Terminal window of **Start Validator.command**. If Terminal asks
+"Do you want to terminate running processes in this window?", click
+**Terminate**. Closing the browser tab does not stop the validator.
+
+### If a launcher opens in a text editor
+
+The file lost its "executable" setting, for example because a program
+unzipped it in a different way. Do these steps:
+
+1. Open **Terminal**.
+2. Type `chmod +x ` (with a space at the end). Drag the three `.command`
+   files into the Terminal window. Press Return.
+3. Double-click the launcher again.
 
 ### If you see "No module named duckdb"
 
 The packages are not in the `.venv` folder. A `pip install` that you type
-in a command window puts them in a different Python. Do these steps:
+in Terminal puts them in a different Python. Do these steps:
 
-1. Open a command window in this folder.
-2. Type: `.venv\Scripts\python.exe -m pip install -r requirements.txt`
-3. Double-click **Start Validator.bat** again.
+1. Open **Terminal**. Type `cd ` (with a space at the end), drag the tool
+   folder into the window, and press Return.
+2. Type: `.venv/bin/python -m pip install -r requirements.txt` and press Return.
+3. Double-click **Start Validator.command** again.
 
 If step 2 shows "do not match the hashes", type the command again with
-`--no-cache-dir` after `install`. If step 2 fails in a different way, delete the `.venv` folder and double-click
-**Start Validator.bat**. It makes a new `.venv` folder and installs the packages.
-Start Validator.bat also installs the packages again when one of them is missing.
+`--no-cache-dir` after `install`. If step 2 fails in a different way,
+delete the `.venv` folder and double-click **Start Validator.command**. It
+makes a new `.venv` folder and installs the packages.
+Start Validator.command also installs the packages again when one of them
+is missing, and makes a new `.venv` folder after a Python upgrade.
 
 ## How to use
 
-1. Double-click **Start Validator.bat**.
+1. Double-click **Start Validator.command**.
 2. Drag one or more CSV files into the drop zone.
 3. Check the column selections. The tool guesses them from the header names.
 4. Click **Validate**.
@@ -186,8 +241,9 @@ To add PAD:
    and download the PAD zip file (Property Address Directory). NYC Open
    Data has the same file: https://data.cityofnewyork.us/download/bc8t-ecyu/application/zip
 3. Unzip it. Keep **bobaadr.txt** and the **snd*.txt** file (for example
-   snd26Ccow.txt) in the same folder. Drag **bobaadr.txt** onto
-   **Add NYC PAD.bat**. The loader finds the snd file in the same folder.
+   snd26Ccow.txt) in the same folder. Double-click **Add NYC PAD.command**.
+   Drag **bobaadr.txt** into the Terminal window, then press Return. The
+   loader finds the snd file in the same folder.
 4. Start the validator again. The sidebar shows the PAD file and its date.
 
 PAD has a new release about each quarter. Each time, do steps 2 to 4 again.
@@ -199,23 +255,19 @@ they are in the file. If a column is missing, the loader stops and
 shows all the column names. Tested on PAD release 26C (December 2026):
 1,325,025 address rows and 121,069 street names.
 
-## NYC Geosupport (optional)
+## NYC Geosupport (not available on Mac)
 
-NYC rows use the NYS address point data, so Geosupport is not necessary.
-If your IT department installs NYC Planning's **Geosupport Desktop Edition**
-(64-bit) and you run `.venv\Scripts\python.exe -m pip install python-geosupport`,
-the sidebar shows a toggle. Geosupport adds street-name aliases, BBL, and BIN
-for NYC addresses.
-
-Geosupport needs an installer with admin rights, because it writes to
-Program Files and sets system environment variables (`GEOFILES`, `PATH`).
-On a locked computer, ask your IT department to install it.
+NYC Planning's Geosupport Desktop Edition is for Windows and Linux only.
+The Mac version uses NYC PAD for NYC addresses (see above). PAD gives the
+street-name aliases, BBL, and BIN.
 
 ## For developers
 
-The tests run on GitHub Actions on Windows and Linux at each push to
-`main` and each pull request (`.github/workflows/tests.yml`). The
-accuracy tests run two times: without and with the PAD tables.
+The tests run on GitHub Actions on macOS (Python 3.10 and 3.12) at each
+push to `main` and each pull request (`.github/workflows/tests.yml`). The
+accuracy tests run two times: without and with the PAD tables. A second
+job runs the three `.command` launchers on macOS, and checks that the
+page starts.
 
 ```
 pip install -r requirements.txt
@@ -229,6 +281,8 @@ streamlit run app.py
 Project layout:
 
 ```
+*.command                    Mac launchers (double-click in Finder)
+scripts/mac_common.sh        Shared steps for the Mac launchers
 app.py                       Streamlit page
 validator/normalize.py       Parse and normalize addresses (USPS abbreviations)
 validator/router.py          NYC borough or not

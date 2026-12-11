@@ -16,11 +16,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest]
-        python: ["3.12"]
-        include:
-          - os: windows-latest
-            python: "3.10"   # oldest version that the README allows
+        os: [macos-latest]
+        python: ["3.12", "3.10"]   # 3.10 is the oldest version that the README allows
     steps:
       - uses: actions/checkout@v4
 
@@ -37,3 +34,45 @@ jobs:
 
       - name: Check app and scripts compile
         run: python -m compileall -q app.py validator scripts sample
+
+  launchers:
+    # Runs the .command files the same way as a double-click in Finder.
+    name: Mac launchers (macos-latest)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Launchers are executable and use LF line ends
+        run: |
+          for f in *.command; do
+            test -x "$f" || { echo "$f is not executable"; exit 1; }
+            if grep -q $'\r' "$f" scripts/mac_common.sh; then echo "CRLF in $f"; exit 1; fi
+            /bin/bash -n "$f"
+          done
+
+      - name: First start makes .venv and the sample database
+        run: VALIDATOR_SETUP_ONLY=1 "./Start Validator.command"
+
+      - name: Build Reference with a dragged path (space in the name)
+        run: |
+          python sample/make_sample.py
+          cp sample/sample_reference.csv "$RUNNER_TEMP/My Ref.csv"
+          printf '%s \n' "$RUNNER_TEMP/My\ Ref.csv" | "./Build Reference.command"
+          test -f data/ny_addresses.duckdb
+
+      - name: Add NYC PAD
+        run: '"./Add NYC PAD.command" sample/sample_pad_bobaadr.txt'
+
+      - name: Start Validator serves the page
+        run: |
+          VALIDATOR_NO_BROWSER=1 "./Start Validator.command" > "$RUNNER_TEMP/st.log" 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -sf http://localhost:8501/_stcore/health; then echo; exit 0; fi
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/st.log"
+          exit 1
