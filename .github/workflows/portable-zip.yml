@@ -1,0 +1,95 @@
+name: portable-zip
+
+# Builds the portable Mac ZIP (own Python for Apple Silicon and Intel, no
+# Python install) and tests it on both kinds of Mac. On each push to main it
+# puts the ZIP on the release "mac-portable", so this link always gives the
+# newest ZIP:
+# https://github.com/Halcykon/nys-address-validator-mac/releases/download/mac-portable/NY-Address-Validator-Mac.zip
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build the ZIP
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build the ZIP
+        run: python portable/build_zip.py --out dist --commit "${{ github.event.pull_request.head.sha || github.sha }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NY-Address-Validator-Mac
+          path: dist/NY-Address-Validator-Mac.zip
+          if-no-files-found: error
+
+  test:
+    name: test the ZIP (${{ matrix.os }})
+    needs: build
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]   # Apple Silicon and Intel
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: NY-Address-Validator-Mac
+
+      - name: Unzip it like Finder and mark it as downloaded from the internet
+        run: |
+          ditto -x -k NY-Address-Validator-Mac.zip unzipped
+          xattr -r -w com.apple.quarantine "0081;00000000;Safari;" "unzipped/NY Address Validator"
+          uname -m
+
+      - name: First start clears the mark and installs the packages
+        working-directory: unzipped/NY Address Validator
+        run: |
+          "./Start Validator.command" --install
+          ! xattr -p com.apple.quarantine "python/$(uname -m)/bin/python3.12" 2>/dev/null
+          ls -l *.command
+
+      - name: Smoke test (setup page, open validator, update)
+        working-directory: unzipped/NY Address Validator
+        run: |
+          PY="python/$(uname -m)/bin/python3"
+          "$PY" -c "import platform, duckdb; print(platform.machine(), platform.mac_ver()[0], duckdb.__version__)"
+          "$PY" portable/smoke_test.py . --python "$PY"
+
+  release:
+    name: publish the ZIP on the mac-portable release
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: NY-Address-Validator-Mac
+
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          notes="Portable Mac version for Apple Silicon and Intel Macs (macOS 12 or newer). Unzip, then double-click Start Validator.command. No Python install and no admin password are necessary. Built from ${GITHUB_SHA::7} on $(date -u +%Y-%m-%d)."
+          if gh release view mac-portable >/dev/null 2>&1; then
+            gh release edit mac-portable --notes "$notes"
+          else
+            gh release create mac-portable --target "$GITHUB_SHA" \
+              --title "Portable Mac ZIP" --notes "$notes"
+          fi
+          gh release upload mac-portable NY-Address-Validator-Mac.zip --clobber

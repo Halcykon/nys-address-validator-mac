@@ -59,6 +59,10 @@ with st.sidebar:
     st.caption(f"Built: {matcher.meta.get('built_at', '?')}")
     st.caption(f"Addresses: {int(matcher.meta.get('address_count', 0)):,}")
 
+    if (ROOT / "python").is_dir() and (ROOT / "portable" / "launcher.py").exists():
+        st.caption("New data or a new version: open the "
+                   "[setup and update page](http://localhost:8502).")
+
     st.header("NYC PAD")
     if matcher.pad:
         st.caption(f"File: {matcher.meta.get('pad_file', '?')}")

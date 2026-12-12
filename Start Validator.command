@@ -5,6 +5,19 @@ cd "$(dirname "$0")" || exit 1
 . scripts/mac_common.sh
 
 clear_quarantine
+
+# Portable version (the ZIP with its own Python in the "python" folder):
+# the launcher shows a setup page with Install and Download buttons.
+if PORTABLE_PY="$(portable_python)"; then
+  "$PORTABLE_PY" portable/launcher.py "$@"
+  status=$?
+  if [ $status -ne 0 ]; then
+    pause_close
+  fi
+  exit $status
+fi
+
+# Normal version: uses the Python that is installed on the Mac.
 ensure_venv
 ensure_sample_db
 

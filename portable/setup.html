@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NY Address Validator - Setup</title>
+<style>
+  :root { --ok:#1a7f37; --warn:#9a6700; --bad:#cf222e; --blue:#0969da; --line:#d0d7de; --muted:#57606a; }
+  * { box-sizing: border-box; }
+  body { font: 15px/1.5 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; margin: 0; background: #f6f8fa; color: #1f2328; }
+  main { max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 24px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 16px 18px; margin-bottom: 12px; }
+  .card h2 { font-size: 17px; margin: 0 0 4px; display: flex; gap: 10px; align-items: center; }
+  .num { display:inline-flex; width:26px; height:26px; border-radius:50%; background:#eaeef2; align-items:center; justify-content:center; font-size:14px; }
+  .done .num { background: var(--ok); color: #fff; }
+  .state { font-size: 14px; color: var(--muted); margin: 2px 0 10px; }
+  .state b.ok { color: var(--ok); } .state b.warn { color: var(--warn); }
+  button { font: inherit; padding: 7px 14px; border-radius: 6px; border: 1px solid var(--line); background: #f6f8fa; cursor: pointer; margin: 2px 6px 2px 0; }
+  button.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+  button.big { font-size: 17px; padding: 10px 22px; }
+  button:disabled { opacity: .5; cursor: default; }
+  input[type=text] { font: inherit; width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; margin: 6px 0; }
+  details { margin-top: 8px; font-size: 14px; }
+  #job { display: none; position: sticky; top: 0; z-index: 2; border-color: var(--blue); }
+  #job.fail { border-color: var(--bad); } #job.good { border-color: var(--ok); }
+  .bar { height: 12px; background: #eaeef2; border-radius: 6px; overflow: hidden; margin: 8px 0; }
+  .bar div { height: 100%; width: 0; background: var(--blue); transition: width .4s; }
+  .bar.busy div { width: 30% !important; animation: slide 1.4s infinite ease-in-out; }
+  #job.fail .bar div { background: var(--bad); } #job.good .bar div { background: var(--ok); }
+  @keyframes slide { 0% { margin-left: -30%; } 100% { margin-left: 100%; } }
+  pre { background: #1f2328; color: #e6edf3; padding: 10px; border-radius: 6px; max-height: 260px; overflow: auto; font-size: 12px; white-space: pre-wrap; }
+  .foot { color: var(--muted); font-size: 13px; margin-top: 18px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>NY Address Validator</h1>
+  <p class="sub">Setup and update. Do steps 1 to 3 once. No admin password and no Python install are necessary.</p>
+
+  <div class="card" id="job">
+    <h2 id="job-title"></h2>
+    <div class="bar" id="job-bar"><div></div></div>
+    <div id="job-step"></div>
+    <details><summary>Details</summary><pre id="job-log"></pre></details>
+  </div>
+
+  <div class="card" id="c-open">
+    <h2>Open the validator</h2>
+    <p class="state" id="s-open"></p>
+    <button class="primary big" id="b-open" onclick="run('open')">Open the validator</button>
+  </div>
+
+  <div class="card" id="c-pkg">
+    <h2><span class="num">1</span>Install the program packages</h2>
+    <p class="state" id="s-pkg"></p>
+    <button class="primary" id="b-pkg" onclick="run('install')">Install packages</button>
+    <details><summary>What does this do?</summary>
+      It downloads DuckDB, Streamlit, and the other packages (about 150 MB) from pypi.org
+      into the <code>python</code> folder of this tool. It takes 1 to 3 minutes. Nothing is
+      installed in macOS.</details>
+  </div>
+
+  <div class="card" id="c-nys">
+    <h2><span class="num">2</span>Get the New York State address data</h2>
+    <p class="state" id="s-nys"></p>
+    <button class="primary" id="b-nys" onclick="run('nys')">Download and build</button>
+    <details><summary>I already have the CSV or .gdb file</summary>
+      <br><button id="b-choose" onclick="chooseFile()">Choose the file...</button>
+      or paste its full path (in Finder: right-click the file, hold the Option key, then click
+      "Copy ... as Pathname"):
+      <input type="text" id="nys-path" placeholder="/Users/me/Downloads/NYS_Address_Points.csv">
+      <button id="b-nysfile" onclick="run('nys_file', {path: document.getElementById('nys-path').value})">Build from this file</button>
+    </details>
+    <details><summary>What does this do?</summary>
+      It downloads the NYS Address Points CSV (about 1.6 GB) from the NYS GIS Resource Hub,
+      and builds <code>data/ny_addresses.duckdb</code> (several minutes). Then it deletes the
+      CSV to free disk space. Do this again each quarter to get new addresses.</details>
+  </div>
+
+  <div class="card" id="c-pad">
+    <h2><span class="num">3</span>Add the NYC data (PAD)</h2>
+    <p class="state" id="s-pad"></p>
+    <button class="primary" id="b-pad" onclick="run('pad')">Download and add PAD</button>
+    <details><summary>What does this do?</summary>
+      The NYS file has almost no addresses in the five boroughs. This downloads the NYC
+      Property Address Directory (PAD) from NYC Open Data and adds it to the database.
+      PAD has a new release each quarter.</details>
+  </div>
+
+  <div class="card" id="c-upd">
+    <h2>Update the tool</h2>
+    <p class="state" id="s-upd"></p>
+    <button id="b-upd" onclick="run('update')">Check for updates and install</button>
+    <details><summary>What does this do?</summary>
+      It downloads the newest program files from GitHub and replaces the old ones. It keeps
+      your data (the <code>data</code> folder) and the installed packages.</details>
+  </div>
+
+  <p class="foot">Keep the Terminal window open while you use the tool. Close it to stop the tool.
+    This page: <code>http://localhost:8502</code>. Validator: <code>http://localhost:8501</code>.</p>
+</main>
+<script>
+let busy = false, wantOpen = false;
+
+function esc(s) { return String(s).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
+
+async function run(name, body) {
+  wantOpen = (name === 'open');
+  const r = await fetch('/api/job/' + name, {method: 'POST',
+    headers: {'X-Setup-Page': '1', 'Content-Type': 'application/json'},
+    body: JSON.stringify(body || {})});
+  if (!r.ok) { const j = await r.json().catch(() => ({})); alertJob(j.error || 'Cannot start this step.'); }
+  refresh();
+}
+
+async function chooseFile() {
+  const r = await fetch('/api/choose', {method: 'POST',
+    headers: {'X-Setup-Page': '1', 'Content-Type': 'application/json'}, body: '{}'});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { alertJob(j.error || 'Cannot show the file dialog.'); return; }
+  if (j.path) {
+    document.getElementById('nys-path').value = j.path;
+    run('nys_file', {path: j.path});
+  }
+}
+
+function alertJob(msg) {
+  const box = document.getElementById('job');
+  box.style.display = 'block'; box.className = 'card fail';
+  document.getElementById('job-step').textContent = msg;
+}
+
+function setDone(id, done) { document.getElementById(id).classList.toggle('done', !!done); }
+
+async function refresh() {
+  let s;
+  try { s = await (await fetch('/api/status')).json(); }
+  catch (e) { alertJob('The setup program stopped. Double-click Start Validator.command again.'); return; }
+  const j = s.job;
+  busy = j.running;
+
+  // Job box
+  const box = document.getElementById('job');
+  if (j.name) {
+    box.style.display = 'block';
+    box.className = 'card' + (j.running ? '' : (j.ok ? ' good' : ' fail'));
+    document.getElementById('job-title').textContent = j.title;
+    document.getElementById('job-step').textContent = j.step;
+    const bar = document.getElementById('job-bar');
+    bar.classList.toggle('busy', j.running && j.progress === null);
+    bar.firstElementChild.style.width = (j.progress === null ? 0 : Math.round(j.progress * 100)) + '%';
+    const log = document.getElementById('job-log');
+    const atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 5;
+    log.innerHTML = esc(j.log.join('\n'));
+    if (atEnd) log.scrollTop = log.scrollHeight;
+  }
+  if (wantOpen && j.name === 'open' && !j.running && j.ok) {
+    wantOpen = false; window.location.href = s.app_url; return;
+  }
+
+  // Step states
+  setDone('c-pkg', s.packages);
+  document.getElementById('s-pkg').innerHTML = s.packages
+    ? '<b class="ok">Installed.</b> Click Repair only if the validator shows "No module named ..."'
+    : '<b class="warn">Not installed yet.</b>';
+  document.getElementById('b-pkg').textContent = s.packages ? 'Repair packages' : 'Install packages';
+  document.getElementById('b-pkg').classList.toggle('primary', !s.packages);
+
+  setDone('c-nys', s.db_main);
+  document.getElementById('s-nys').innerHTML = s.db_main
+    ? `<b class="ok">Ready.</b> Built ${s.db_main.date} (${s.db_main.size}). Free disk space: ${s.free_disk}.`
+    : `<b class="warn">Not built yet.</b> Needs about 3 GB of free disk space during the build. Free now: ${s.free_disk}.`;
+  document.getElementById('b-nys').textContent = s.db_main ? 'Download and build again (new quarter)' : 'Download and build';
+  document.getElementById('b-nys').classList.toggle('primary', !s.db_main);
+
+  setDone('c-pad', s.pad);
+  document.getElementById('s-pad').innerHTML = s.pad
+    ? `<b class="ok">Added</b> on ${s.pad}.`
+    : (s.db_main ? '<b class="warn">Not added yet.</b> Strongly recommended for NYC addresses.' : 'Do step 2 first.');
+  document.getElementById('b-pad').textContent = s.pad ? 'Download and add again (new release)' : 'Download and add PAD';
+  document.getElementById('b-pad').classList.toggle('primary', !s.pad);
+
+  const v = s.version || {};
+  document.getElementById('s-upd').textContent = v.commit
+    ? `You have version ${v.commit.slice(0, 7)} (${v.date || '?'}).` : 'Version unknown.';
+
+  document.getElementById('s-open').innerHTML = !s.packages ? 'Do step 1 first.'
+    : (s.db_main ? '<b class="ok">Ready</b> with the real NYS data.'
+       : '<b class="warn">Only the small SYNTHETIC sample data is available.</b> Do step 2 for real results.');
+
+  for (const b of document.querySelectorAll('button')) b.disabled = busy;
+  if (!s.packages) for (const id of ['b-open', 'b-nys', 'b-nysfile', 'b-choose', 'b-pad']) document.getElementById(id).disabled = true;
+  if (!s.db_main) document.getElementById('b-pad').disabled = true;
+}
+
+refresh();
+setInterval(refresh, 1000);
+</script>
+</body>
+</html>
