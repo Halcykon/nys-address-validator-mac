@@ -408,18 +408,49 @@ def copy_update(src_root: Path, dst_root: Path) -> list[str]:
     return changed
 
 
-def job_update() -> str:
-    JOB.set("Looking for a new version on GitHub...", None)
-    req = urllib.request.Request(f"https://api.github.com/repos/{REPO}/commits/main",
-                                 headers={"User-Agent": USER_AGENT,
-                                          "Accept": "application/vnd.github+json"})
+def newest_commit() -> tuple[str, str]:
+    """The commit id and date of the newest version (the main branch) on GitHub.
+
+    Asks the GitHub API first. The API allows only 60 requests an hour from
+    one network address, so if it refuses, read the commit id from the git
+    server instead (no limit, but no date).
+    """
+    headers = {"User-Agent": USER_AGENT, "Accept": "application/vnd.github+json"}
+    if os.environ.get("GITHUB_TOKEN"):  # set in the CI tests
+        headers["Authorization"] = f"Bearer {os.environ['GITHUB_TOKEN']}"
+    req = urllib.request.Request(f"https://api.github.com/repos/{REPO}/commits/main", headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=60) as r:
             info = json.load(r)
-    except (urllib.error.URLError, OSError, ValueError) as e:
+        return info["sha"], info.get("commit", {}).get("committer", {}).get("date", "")[:10]
+    except (urllib.error.URLError, OSError, ValueError, KeyError) as e:
+        JOB.add(f"GitHub API: {e}. Asking the git server instead...")
+    req = urllib.request.Request(f"https://github.com/{REPO}.git/info/refs?service=git-upload-pack",
+                                 headers={"User-Agent": "git/2.40 " + USER_AGENT})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            sha = sha_from_refs(r.read())
+    except (urllib.error.URLError, OSError) as e:
         raise JobError(f"Cannot reach GitHub: {e}") from e
-    sha = info["sha"]
-    date = info.get("commit", {}).get("committer", {}).get("date", "")[:10]
+    if not sha:
+        raise JobError("Cannot find the newest version on GitHub. Try again later.")
+    return sha, ""
+
+
+def sha_from_refs(data: bytes) -> str:
+    """Find the commit id of refs/heads/main in a git 'info/refs' answer."""
+    for line in data.decode("ascii", "replace").split("\n"):
+        parts = line.split("\x00", 1)[0].split()
+        if len(parts) == 2 and parts[1] == "refs/heads/main":
+            sha = parts[0][-40:]  # the line starts with a 4-character length
+            if len(sha) == 40 and all(c in "0123456789abcdef" for c in sha):
+                return sha
+    return ""
+
+
+def job_update() -> str:
+    JOB.set("Looking for a new version on GitHub...", None)
+    sha, date = newest_commit()
     have = local_version().get("commit")
     if have == sha:
         return f"You have the newest version ({sha[:7]}, {date})."
@@ -440,7 +471,7 @@ def job_update() -> str:
     if (ROOT / "requirements.txt").read_text(encoding="utf-8") != old_reqs:
         JOB.add("The package list changed. Installing the packages again...")
         job_install()
-    return (f"Updated to version {sha[:7]} ({date}). Your data was kept. Close the Terminal "
+    return (f"Updated to version {sha[:7]} ({date or 'newest'}). Your data was kept. Close the Terminal "
             f"window and double-click Start Validator.command again to use the new version.")
 
 

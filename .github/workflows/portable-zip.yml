@@ -63,6 +63,10 @@ jobs:
 
       - name: Smoke test (setup page, open validator, update)
         working-directory: unzipped/NY Address Validator
+        env:
+          # The GitHub API allows only 60 requests an hour without a token,
+          # and the CI runners share their network addresses.
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           PY="python/$(uname -m)/bin/python3"
           "$PY" -c "import platform, duckdb; print(platform.machine(), platform.mac_ver()[0], duckdb.__version__)"
