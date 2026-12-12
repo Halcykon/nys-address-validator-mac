@@ -41,9 +41,10 @@ TOP = "NY Address Validator"
 ZIP_NAME = "NY-Address-Validator-Mac.zip"
 # Files in git that the users do not need.
 EXCLUDE_PREFIXES = (".github/", "tests/", "pytest.ini", ".gitignore")
-# Parts of the standalone Python that the tool does not use (Tk GUI, IDLE,
-# headers). Removing them makes the ZIP about 10 MB smaller.
-TRIM = ("include", "share", "lib/pkgconfig", "lib/python3.12/tkinter", "lib/python3.12/idlelib",
+# Parts of the standalone Python that the tool does not use (Tk GUI, IDLE).
+# Removing them makes the ZIP about 8 MB smaller. Keep "include": pip needs
+# the headers if it must compile a package.
+TRIM = ("share", "lib/pkgconfig", "lib/python3.12/tkinter", "lib/python3.12/idlelib",
         "lib/python3.12/turtledemo", "lib/python3.12/ensurepip/_bundled")
 TRIM_GLOBS = ("lib/libtcl*", "lib/libtk*", "lib/tcl*", "lib/tk*", "lib/itcl*", "lib/thread*",
               "lib/python3.12/lib-dynload/_tkinter*", "bin/idle*", "bin/2to3*", "bin/pydoc*",

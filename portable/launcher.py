@@ -277,8 +277,11 @@ def job_install() -> str:
             JOB.set("Installing the packages. This can take 1 minute...", 0.85)
 
     JOB.set("Downloading packages from pypi.org...", 0.02)
+    # --prefer-binary: use an older version that has a ready-made package for
+    # this Mac rather than a newer one that must be compiled (most Macs have no
+    # compiler). Example: python-crfsuite 0.9.12 has no package for Intel Macs.
     code = run_cmd([PY, "-m", "pip", "install", "--no-cache-dir", "--no-warn-script-location",
-                    "--disable-pip-version-check", "-r", req_file], on_line)
+                    "--disable-pip-version-check", "--prefer-binary", "-r", req_file], on_line)
     if code != 0 or not packages_ok(refresh=True):
         raise JobError("The package install failed. Read the details below. Then click "
                        "Repair packages. If pypi.org is blocked on your network, ask IT.")
