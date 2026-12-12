@@ -24,11 +24,33 @@ fail() {
 
 # Remove the macOS "downloaded from the internet" mark from the other launchers,
 # so that they open with a double-click after the user allowed this one.
+# In the portable version, remove it also from the bundled Python, because
+# macOS does not start a marked program that is not from the App Store.
 clear_quarantine() {
   if command -v xattr >/dev/null 2>&1; then
     xattr -d com.apple.quarantine ./*.command 2>/dev/null
+    if [ -d python ] && xattr -p com.apple.quarantine portable/launcher.py >/dev/null 2>&1; then
+      echo "First start: allowing the bundled Python to run..."
+      xattr -r -d com.apple.quarantine . 2>/dev/null
+    fi
   fi
   return 0
+}
+
+# Portable version (the ZIP with its own Python in the "python" folder):
+# print the path of the Python for this Mac, or nothing.
+portable_python() {
+  local arch
+  arch="$(uname -m)"
+  # In Rosetta, uname says x86_64 on an Apple Silicon Mac. Use the native Python.
+  if [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = "1" ]; then
+    arch=arm64
+  fi
+  if [ -x "python/$arch/bin/python3" ]; then
+    printf '%s' "python/$arch/bin/python3"
+    return 0
+  fi
+  return 1
 }
 
 # Print the path of a Python 3.10 or newer, or nothing.
@@ -49,7 +71,18 @@ find_python() {
 }
 
 # Make the .venv folder and install the packages when it is necessary.
+# In the portable version, use the bundled Python instead of a .venv.
 ensure_venv() {
+  local pp
+  if pp="$(portable_python)"; then
+    VENV_PY="$pp"
+    if ! "$VENV_PY" -c "$PACKAGES_IMPORT" 2>/dev/null; then
+      echo "Installing the Python packages. This takes 1-3 minutes..."
+      "$VENV_PY" portable/launcher.py --install ||
+        fail "The package install failed. Read the messages above. See README.md."
+    fi
+    return 0
+  fi
   # A .venv from a Python that was removed or upgraded does not start. Make it again.
   if [ -e "$VENV_PY" ] && ! "$VENV_PY" -c "pass" 2>/dev/null; then
     echo "The .venv folder does not work with the installed Python. Making it again..."

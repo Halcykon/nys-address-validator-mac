@@ -37,6 +37,58 @@ VALID means that the address is in the official New York State address point
 data (NYS SAM). VALID does not mean that USPS can deliver mail to the address.
 The tool does not check apartment or unit numbers. It copies them to the output.
 
+## Easiest setup: the portable ZIP (recommended)
+
+The portable ZIP has its own small Python (for Apple silicon and for Intel
+Macs). You do not install Python, and you do not need an admin password.
+Nothing is installed in macOS. You need macOS 12 (Monterey) or newer.
+
+1. Get the tool. Use one of these two ways:
+   - **Way A (no macOS warnings):** Open **Terminal** (in Applications,
+     Utilities). Copy this line, paste it into Terminal, and press Return:
+
+     ```
+     curl -fL https://github.com/Halcykon/nys-address-validator-mac/releases/download/mac-portable/NY-Address-Validator-Mac.zip -o /tmp/nyav.zip && ditto -x -k /tmp/nyav.zip ~/Documents && open ~/Documents/"NY Address Validator"
+     ```
+
+     It downloads the ZIP (about 35 MB), unzips it to your Documents
+     folder, and opens the folder **NY Address Validator** in Finder.
+   - **Way B (browser):** Download
+     https://github.com/Halcykon/nys-address-validator-mac/releases/download/mac-portable/NY-Address-Validator-Mac.zip.
+     Double-click the ZIP in your Downloads folder. Move the folder
+     **NY Address Validator** to your Documents folder.
+2. In the folder, double-click **Start Validator.command**. A Terminal
+   window opens (keep it open), and your browser shows the setup page.
+
+   With Way B, macOS can show "Apple could not verify ... is free of
+   malware" on the first double-click. Then click **Done**, open
+   **System Settings**, **Privacy & Security**, scroll down, and click
+   **Open Anyway** next to "Start Validator.command". You do this one
+   time only. The tool then removes the warning from its other files. If
+   macOS asks for a password that you do not have, use Way A.
+3. On the setup page, click the buttons in this order:
+   1. **Install packages**: downloads DuckDB, Streamlit, and the other
+      packages from pypi.org (about 150 MB, 1 to 3 minutes).
+   2. **Download and build**: downloads the NYS Address Points CSV
+      (about 1.6 GB) and builds the database (several minutes). If you
+      already have the CSV or .gdb file, click **Choose the file...**
+      instead.
+   3. **Download and add PAD**: adds the NYC data.
+4. Click **Open the validator**.
+
+After the setup, **Start Validator.command** opens the validator directly.
+To get new quarterly data or a new version of the tool, double-click
+**Setup and Update.command**, or click the "setup and update page" link in
+the validator sidebar. **Update the tool** keeps your data and your
+packages.
+
+If a download button fails on your network, download the file in the
+browser (see "Setup" step 5 and "NYC PAD" below) and click **Choose the
+file...** on the setup page.
+
+The sections below are for the normal version, which uses a Python that
+is installed on the Mac.
+
 ## Requirements
 
 - macOS 12 (Monterey) or newer, on an Apple silicon (M1 or newer) or an Intel Mac.
@@ -269,6 +321,13 @@ accuracy tests run two times: without and with the PAD tables. A second
 job runs the three `.command` launchers on macOS, and checks that the
 page starts.
 
+The workflow `.github/workflows/portable-zip.yml` builds the portable ZIP
+(`portable/build_zip.py`), tests it on an Apple silicon and an Intel Mac
+(`portable/smoke_test.py`), and puts it on the `mac-portable` release at
+each push to `main`. The bundled Python comes from the
+python-build-standalone project. To use a newer Python, change
+`PBS_RELEASE` and `PYTHON_VERSION` in `portable/build_zip.py`.
+
 ```
 pip install -r requirements.txt
 python sample/make_sample.py
@@ -283,6 +342,9 @@ Project layout:
 ```
 *.command                    Mac launchers (double-click in Finder)
 scripts/mac_common.sh        Shared steps for the Mac launchers
+portable/launcher.py         Portable version: setup page and launcher (standard library only)
+portable/setup.html          Portable version: the setup page
+portable/build_zip.py        Builds the portable ZIP
 app.py                       Streamlit page
 validator/normalize.py       Parse and normalize addresses (USPS abbreviations)
 validator/router.py          NYC borough or not
