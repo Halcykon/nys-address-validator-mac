@@ -130,14 +130,14 @@ def snd_matcher(tmp_path_factory, matcher):
 def test_snd_alias_is_loaded(snd_matcher):
     o = one(snd_matcher, "510", "Hells Kitchen St", "New York", "10036")
     assert (o.status, o.source) == ("VALID", "NYC PAD")
-    assert o.std_street == "WEST 44 STREET"
+    assert o.std_street == "WEST 44TH STREET"
 
 
 def test_street_typo_found_in_pad_names(snd_matcher):
     # No NYS address point has house 510, so only PAD can fix the typo.
     o = one(snd_matcher, "510", "Hells Kitchn St", "New York", "10036")
     assert (o.status, o.source) == ("FIXED", "NYC PAD")
-    assert o.std_street == "WEST 44 STREET"
+    assert o.std_street == "WEST 44TH STREET"
     # A typo is never accepted if the house number is not in a PAD range.
     assert one(snd_matcher, "530", "Hells Kitchn St", "New York", "10036").status not in ("VALID", "FIXED")
 
@@ -162,3 +162,20 @@ def test_sounds_like_is_only_review(matcher):
     o = one(matcher, h, "Staight St", "Albany", "12207")
     assert o.status == "REVIEW"
     assert o.option_1.startswith(f"{h} STATE")
+
+
+def test_pad_street_shows_ordinal(matcher):
+    # PAD writes numbered streets without the suffix ("WEST 44 STREET").
+    # The corrected address must show it the way people write it.
+    o = one(matcher, "510", "W 44th St", "New York", "10036")
+    assert o.source == "NYC PAD"
+    assert "44TH STREET" in o.std_street
+    assert o.std_address.startswith("510 WEST 44TH STREET, ")
+
+
+def test_glued_house_number_is_not_read_as_another_house(matcher):
+    # house_sort("510TH44") is 510, but this is not a real house number.
+    o = one(matcher, "44TH510", "W 44th St", "New York", "10036")
+    assert o.status not in ("VALID", "FIXED")
+    o = validate(pd.DataFrame([{"f": "44th 510 W 44th St, New York NY 10036"}]), {"full": "f"}, matcher).iloc[0]
+    assert (o.status, o.std_house) == ("VALID", "510")

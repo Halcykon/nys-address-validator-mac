@@ -22,6 +22,9 @@ from .router import BOROUGH_LABEL
 SOURCE = "NYC PAD"
 
 
+_NOT_A_HOUSE_RE = re.compile(r"[A-Z]{2,}|[A-Z]\d")
+
+
 def house_sort(h: str) -> int | None:
     """Number for range checks. '123A' -> 123; Queens '37-15' -> 370015."""
     s = str(h or "").strip().upper()
@@ -86,7 +89,8 @@ class PadIndex:
     def range_match(self, boro: int, key: str, house: str, zip_: str = "") -> Candidate | None:
         hit = self.alias.get((boro, key))
         n = house_sort(house)
-        if not hit or n is None:
+        # "30TH400" is not a house number: never read it as house 30.
+        if not hit or n is None or _NOT_A_HOUSE_RE.search(str(house).upper()):
             return None
         rows = self.con.execute(
             """SELECT street_display, zip, bbl, bin, lo, hi FROM pad_ranges

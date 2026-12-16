@@ -67,6 +67,13 @@ jobs:
       - name: Add NYC PAD
         run: '"./Add NYC PAD.command" sample/sample_pad_bobaadr.txt'
 
+      - name: Phase 0 probes and Show Wrong Rows run
+        run: |
+          "./Run Phase 0 Probes.command" --no-open --zips 20 --cases 5
+          test -f phase0_output/phase0_report.html
+          "./Show Wrong Rows.command" --dir phase0_output --no-open
+          test -f phase0_output/phase0_wrong_rows.html
+
       - name: Start Validator serves the page
         run: |
           VALIDATOR_NO_BROWSER=1 "./Start Validator.command" > "$RUNNER_TEMP/st.log" 2>&1 &

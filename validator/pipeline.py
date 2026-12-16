@@ -6,7 +6,7 @@ import re
 import pandas as pd
 
 from .classify import EMPTY, NOT_FOUND, Result, split_not_found
-from .normalize import Address, from_parts, parse_full
+from .normalize import Address, from_parts, parse_full, street_display, unit_label, zip_note
 from .router import borough_for
 from .statewide_duckdb import StatewideMatcher
 
@@ -72,13 +72,14 @@ def input_line(row: pd.Series, m: dict) -> str:
 
 def _cols(r: Result, a: Address, raw: str = "") -> dict:
     b = r.best
+    unit = " ".join(x for x in (a.unit, r.unit) if x)
     d = {
         "status": r.status,
         "confidence": r.confidence,
         "input_address": raw,
         "std_house": b.house if b else "",
-        "std_street": b.street if b else "",
-        "std_unit": a.unit,
+        "std_street": street_display(b.street) if b else "",
+        "std_unit": unit,
         "std_city": b.city if b else "",
         "std_state": "NY" if b else "",
         "std_zip": b.zip if b else "",
@@ -89,10 +90,10 @@ def _cols(r: Result, a: Address, raw: str = "") -> dict:
         "bbl": (b.extra.get("bbl", "") if b else ""),
         "bin": (b.extra.get("bin", "") if b else ""),
         "source": r.source,
-        "reason": r.reason,
+        "reason": "; ".join(x for x in (r.reason, zip_note(a.zip)) if x),
     }
-    if b and a.unit:
-        d["std_address"] = d["std_address"].replace(",", f" UNIT {a.unit},", 1)
+    if b and unit:
+        d["std_address"] = d["std_address"].replace(",", f" {unit_label(unit)},", 1)
     for k in range(3):
         d[f"option_{k + 1}"] = r.candidates[k].line() if k < len(r.candidates) and r.status == "REVIEW" else ""
     return d
