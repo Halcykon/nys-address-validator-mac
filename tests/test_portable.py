@@ -108,7 +108,7 @@ def test_zip_file_list_has_launchers_and_no_tests():
     files = build_zip.git_files()
     assert "portable/launcher.py" in files and "portable/setup.html" in files
     assert "Start Validator.command" in files and "app.py" in files
-    assert not any(f.startswith(("tests/", ".github/")) for f in files)
+    assert not any(f.startswith(("tests/", ".github/", "dev/")) for f in files)
     assert {"Start Validator.command", "Setup and Update.command"} <= build_zip.git_executables()
 
 

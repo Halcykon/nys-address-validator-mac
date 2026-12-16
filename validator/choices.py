@@ -5,6 +5,9 @@ import re
 
 import pandas as pd
 
+from .classify import HOLDS
+from .normalize import unit_label
+
 LINE_RE = r"^(\S+) (.+), (.*) NY (\d{5})$"
 CHOICES = ["Match 1", "Match 2", "Match 3", "Keep as entered", "Reject"]
 # Same words, as older versions of the app wrote them.
@@ -43,7 +46,7 @@ def apply_choice(res: pd.DataFrame, idx, choice: str) -> int:
         res.loc[idx, "std_state"] = "NY"
         units = (res.loc[idx, "std_unit"].fillna("").astype(str).tolist()
                  if "std_unit" in res else [""] * len(idx))
-        res.loc[idx, "std_address"] = [ln.replace(",", f" UNIT {u},", 1) if u else ln
+        res.loc[idx, "std_address"] = [ln.replace(",", f" {unit_label(u)},", 1) if u else ln
                                        for ln, u in zip(lines.tolist(), units)]
         res.loc[idx, "status"] = "FIXED"
         res.loc[idx, "reason"] = f"chosen by user ({choice})"
@@ -96,6 +99,9 @@ def highlight(line: str, original: str) -> str:
 GROUPS = [
     ("House number changed",
      "The best match has another house number. Check these with care."),
+    ("Another real street or town",
+     "The address in your file can be correct: its street or town exists, but this house number "
+     "is only at a similar address. Check these with care."),
     ("Sounds like another street",
      "No street with a similar spelling, but one that sounds the same. Check these with care."),
     ("Several possible matches",
@@ -120,6 +126,7 @@ def problem_group(reason: pd.Series) -> pd.Series:
     zip_ = r.str.contains(CHANGE_KINDS["ZIP"])
     tests = [
         why.eq("house number changed") | r.str.contains(r"house \S+ ->"),
+        why.isin(HOLDS),
         r.str.contains("(sounds like)", regex=False),
         why.eq("several close matches"),
         zip_ & ~street & ~city,
