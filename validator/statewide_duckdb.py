@@ -508,10 +508,13 @@ class StatewideMatcher:
         done = self.exact_bulk(work)
         out: list[Result] = []
         n = len(addrs)
+        # The PAD step (NYC rows) comes after the main loop: count it in the progress too.
+        n_pad = sum(1 for b in boros if b) if self.pad else 0
+        steps = max(n + n_pad, 1)
         for i, a in enumerate(work):
             out.append(done[i] if i in done else self.fuzzy(a, boros[i]))
             if progress and (i % 50 == 0 or i == n - 1):
-                progress((i + 1) / n)
+                progress((i + 1) / steps)
 
         for i, (orig, canon) in aliased.items():
             r = out[i]
@@ -521,9 +524,15 @@ class StatewideMatcher:
             r.reason = note if r.status == VALID else f"{note}; {r.reason}"
 
         if self.pad:
+            k = 0
             for i, b in enumerate(boros):
                 if b:
                     out[i] = self._pad_step(work[i], b, out[i])
+                    k += 1
+                    if progress and k % 50 == 0:
+                        progress((n + k) / steps)
+        if progress:
+            progress(1.0)
         return out
 
     def _pad_step(self, a: Address, boro: int, r: Result) -> Result:

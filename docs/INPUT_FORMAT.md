@@ -59,7 +59,8 @@ and fix addresses.
 - Any case, any common abbreviation. The validator normalizes these (see section 5).
 - No house number (except as described in 3.1). No city, state, or ZIP.
 - A unit at the end is OK (`Main St Apt 4B`). The validator moves it to the unit. A separate `unit` column is better.
-- **Not supported:** PO boxes (`PO Box 12`), rural routes (`RR 2 Box 5`), intersections (`Main St & 1st Ave`), and place names without a street address. These rows will be `INCOMPLETE` or `NO_SUCH_STREET`.
+- **Not checked:** PO boxes (`PO Box 12`) get `PO_BOX`, and addresses in another state get `OUT_OF_STATE`.
+- **Not supported:** rural routes (`RR 2 Box 5`), intersections (`Main St & 1st Ave`), and place names without a street address. These rows will be `INCOMPLETE` or `NO_SUCH_STREET`.
 
 ### 3.3 `unit`
 

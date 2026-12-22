@@ -13,6 +13,11 @@ A local tool that checks New York State addresses in CSV files.
   - **NO_SUCH_STREET**: no street with that name, or a similar name, in that
     ZIP or city. This is most likely a bad address.
   - **INCOMPLETE**: no house number, no street, or no ZIP and no city.
+- Two kinds of rows are not checked, because the reference data does not
+  have them:
+  - **OUT_OF_STATE**: an address in another state ("..., HOBOKEN NJ 07030").
+    It is still deliverable: mail it as written.
+  - **PO_BOX**: a PO Box ("PO BOX 12"). It can be a good mailing address.
 
 The tool cannot say if an address gets mail. Only USPS can say that. The
 NYS data has no PO boxes, and it does not have all new buildings.
@@ -182,9 +187,34 @@ The file lost its "executable" setting, for example because a program
 unzipped it in a different way. Do these steps:
 
 1. Open **Terminal**.
-2. Type `chmod +x ` (with a space at the end). Drag the three `.command`
+2. Type `chmod +x ` (with a space at the end). Drag all the `.command`
    files into the Terminal window. Press Return.
 3. Double-click the launcher again.
+
+### Update the tool (no Git necessary)
+
+Double-click **Update Validator.command**. It downloads the newest version from
+GitHub and copies the new program files over the old ones. It does not change
+the `data` folder (your databases), the `.venv` folder (your packages) or the
+`python` folder (portable version). If `requirements.txt` changed, it installs
+the packages again. Admin rights and Git are not necessary.
+
+- Close the validator first (close its Terminal window). The update stops if
+  the validator is open.
+- If your folder came from an older ZIP and does not have
+  **Update Validator.command**, download only that file from GitHub (open the
+  file on GitHub, then click **Download raw file**) into the folder. In
+  Terminal, type `chmod +x ` (with a space at the end), drag the file into the
+  window, and press Return. Then double-click it. It gets the rest of the
+  update program by itself.
+- If the download fails on your network, download
+  https://github.com/Halcykon/nys-address-validator-mac/archive/refs/heads/main.zip
+  in your browser. Then, in Terminal, type `cd ` (with a space at the end),
+  drag the tool folder into the window, and press Return. Type
+  `./Update\ Validator.command ` (with a space at the end), drag the ZIP file
+  into the window, and press Return.
+- The update does not delete files. A file that the new version does not
+  use any more stays in the folder and does no harm.
 
 ### If you see "No module named duckdb"
 
@@ -205,15 +235,40 @@ is missing, and makes a new `.venv` folder after a Python upgrade.
 
 ## How to use
 
-1. Double-click **Start Validator.command**.
-2. Drag one or more CSV files into the drop zone.
-3. Check the column selections. The tool guesses them from the header names.
-4. Click **Validate**.
+Tip: double-click **Make Desktop Shortcut.command** one time. It puts a
+**NY Address Validator** shortcut with the validator icon on your desktop (no
+admin password). The shortcut does the same as **Start Validator.command**. If
+you move the folder, run it again.
+
+1. Double-click **Start Validator.command**. Your browser shows a progress bar
+   while the validator starts (usually 5-30 seconds), then opens the validator.
+   Streamlit does not ask for an email address.
+2. Drag one or more CSV files into the drop zone. (In Terminal, you can also
+   give the files to the launcher: `./Start\ Validator.command a.csv b.csv`.
+   The validator opens with these files.)
+3. Check the column selections. The tool guesses them from the header names. When a new file has the same column names as an earlier file, the tool uses the columns that you selected for that file.
+4. Click **Validate**. The page shows the rows done, the speed (rows per second), and the time left. The run continues if you close the browser tab. To see it again, open http://localhost:8501. Do not close the Terminal window of the validator.
 5. Make a choice for the REVIEW rows in one of the three tabs:
-   - **Review one by one**: your address is next to Match 1-3. Select one, then click **Save and next**.
+   - **Review one by one**: your address is next to Match 1-3. Click a choice, or press its key. Each choice saves the row and opens the next row that needs a choice.
+     - Keys: **1**, **2**, **3** = Match 1-3 · **4** = keep as entered · **5** = reject · **←** = back · **→** = skip · **Cmd+Z** = undo the last choice (also for bulk choices).
+     - Press **?** (or click **Shortcuts**) to see all keys in a window. **Esc** closes it.
+     - A yellow **Check with care** box shows on rows where the house number, street or town changes. Look at these before you press a key.
+   - **Bulk choices** for 25 rows or more ask you to confirm first. The window shows the first rows.
+   - **Download CSV** and **Download Excel** make the file when you click, so the file always has your newest choices.
+     - The keys do not work while the cursor is in a text box. Click an empty area of the page first.
+   - **Continue later**: the tool saves your choices on this computer (`data/review_saves`) after each choice. Drop the same files again, click **Validate**, then click **Continue where I stopped**. The saved choices are only for those exact files and columns.
    - **Bulk choices**: the REVIEW rows are in groups of the same problem. Accept Match 1 for a whole group, keep a whole group as entered, or click **Review these**.
    - **All rows (table)**: select a value in the **✏️ Your choice** column, then click **Save my choices**.
 6. Click **Download CSV**, or **Prepare Excel file** and then **Download Excel**. The Excel file has separate sheets for REVIEW, HOUSE_NOT_FOUND, NO_SUCH_STREET, and INCOMPLETE rows.
+
+### Save the results to a folder automatically
+
+1. In the sidebar, under **Save results**, paste a folder path, for example `/Volumes/share/addresses` or `/Users/you/Documents/results`. To get the path, select the folder in Finder and press **Option+Command+C**. For a network share, connect to it in Finder first (**Go > Connect to Server**), so that it is in `/Volumes`.
+2. Turn on **Save the results to this folder after each run**.
+3. When a run ends, the tool writes `<input file>_validated_<date>_<time>.csv` to that folder. You do not have to click Download.
+4. After you make REVIEW choices, click **💾 Save to my folder**. The tool replaces the file of this run with a file that has your choices.
+
+The tool keeps the folder, the on/off setting, and the column selections in `data/settings.json`. Updates do not change the `data` folder.
 
 ## Best input format
 
@@ -239,11 +294,19 @@ Keep ZIP codes as text, so that Excel does not remove leading zeros.
 
 ## Output columns
 
+**Change the names and order.** In step 4, open *Columns of the output file:
+names and order*. Type a new position number to move a column, or type a new
+name. Untick *Show in the table* to hide a column in the app's table (it is
+still in the files). The app uses your names and order in the table, the CSV,
+and the Excel Data sheet, and remembers them for files with the same columns.
+*Reset* gives the standard names and order. In the *All rows (table)* tab,
+*Show all columns* also shows the columns from your source file.
+
 The tool keeps all your columns and adds these columns:
 
 | Column | Meaning |
 |---|---|
-| `status` | VALID, FIXED, REVIEW, HOUSE_NOT_FOUND, NO_SUCH_STREET, INCOMPLETE, or EMPTY. After your choices also KEPT or REJECTED |
+| `status` | VALID, FIXED, REVIEW, HOUSE_NOT_FOUND, NO_SUCH_STREET, INCOMPLETE, PO_BOX, OUT_OF_STATE, or EMPTY. After your choices also KEPT or REJECTED |
 | `input_address` | Your address on one line, as it is in your file |
 | `confidence` | 0 to 1 |
 | `std_house`, `std_street`, `std_unit`, `std_city`, `std_state`, `std_zip` | The standardized (corrected) address parts |
@@ -321,19 +384,47 @@ empty, the result is REVIEW.
 ### Step 2b: Unit text in the street column
 
 The tool moves unit text from the street column to the unit
-(`std_unit`), and the `reason` column shows it.
+(`std_unit`), and the `reason` column shows it. The unit is written in
+the USPS form: the short unit word, then the number. The tool uses `#`
+only when the input does not say what kind of unit it is.
 
 | In the street column | Street | Unit |
 |---|---|---|
-| `MAIN ST APT 4B`, `MAIN ST #4B`, `MAIN ST STE 200` | `MAIN ST` | `4B`, `4B`, `200` |
-| `MAIN ST 2ND FL`, `MAIN ST LOT 12`, `MAIN ST BLDG 2 APT 3` | `MAIN ST` | `2ND FL`, `LOT 12`, `BLDG 2 APT 3` |
-| `APT 4B 123 MAIN ST` | `123 MAIN ST` | `4B` |
-| `MAIN ST 4B`, `MAIN ST REAR` (no unit word, or a word that can be a name) | `MAIN ST` | `4B`, `REAR` |
+| `MAIN ST APT 4B`, `MAIN ST #4B`, `MAIN ST SUITE 200` | `MAIN ST` | `APT 4B`, `# 4B`, `STE 200` |
+| `MAIN ST 2ND FLOOR`, `MAIN ST LOT 12`, `MAIN ST BLDING 2, APT 3` | `MAIN ST` | `FL 2`, `LOT 12`, `BLDG 2 APT 3` |
+| `APT 4B 123 MAIN ST`, `BLDG C 123 MAIN ST` | `123 MAIN ST` | `APT 4B`, `BLDG C` |
+| `MAIN ST 4B`, `MAIN ST REAR` (no unit word, or a word that can be a name) | `MAIN ST` | `# 4B`, `REAR` |
+
+Text that is not a unit does not go into the unit:
+
+| In the street column | Result |
+|---|---|
+| `SUPER 8 4450 EASTERN BLVD` (a name before the house number) | The name is left out. The `reason` column shows it. |
+| `E 29TH ST 10016 316` (a ZIP code in the street) | ZIP `10016`, unit `# 316` |
+| `E 29TH ST, NEW YOR809` (a city after a comma) | City `NEW YOR`. The numbers are left out. |
 
 The last row is only for a street that is in the data: the tool removes
 the last word only if the rest is a real street of the ZIP or city. So
 `AVENUE B`, `STATE ROUTE 9`, and `FRONT ST` stay complete. The tool does
 not check that the unit exists.
+
+### The corrected address in USPS form
+
+The corrected address follows USPS Publication 28:
+
+| Part | Rule | Example |
+|---|---|---|
+| Street name | As the reference data writes it. Only the common suffixes and directions are short | `ROCKY GLEN`, `W 42ND ST` |
+| City in New York City | The USPS city for the ZIP code, not the borough | `NEW YORK` (Manhattan), `JAMAICA`, `FLUSHING` (Queens) |
+| City spelling | The USPS spelling | `LEROY` becomes `LE ROY` |
+
+If the town of the match is not a town that USPS uses for its ZIP code
+(for example `POMONA 10931`, USPS: `HILLBURN`), the result is REVIEW
+("2 CHECK BEFORE MAILING"). The NYS data can have the town or the ZIP
+wrong, so a person must check it.
+
+A NYC PAD record with no ZIP code or with ZIP 10000 (Central Park) is not
+a mailing address. The tool does not use it for "1 OK TO MAIL".
 
 ### Step 2c: Another spelling of the same street name
 
@@ -474,8 +565,10 @@ data. Work on them is in progress.
   with a similar name is ("HILL LN" and "HILLTOP LN"), the tool can change
   it automatically. The street in your file can be a real street in a
   different town.
-- PO boxes and rural routes ("PO BOX 12", "RR 2 BOX 5") have the status
-  INCOMPLETE. The tool cannot check them with the NYS data.
+- PO boxes ("PO BOX 12") have the status PO_BOX, and addresses in another
+  state have the status OUT_OF_STATE (still deliverable, mailed as written).
+  The tool does not check them. Rural
+  routes ("RR 2 BOX 5") have the status INCOMPLETE.
 - A fraction in the house number ("123 1/2 MAIN ST") and a house number
   without a space ("123MAIN ST") are not read correctly from the street column.
 
@@ -660,6 +753,7 @@ validator/normalize.py       Parse and normalize addresses (USPS abbreviations)
 validator/router.py          NYC borough or not
 validator/statewide_duckdb.py  Exact and fuzzy match against DuckDB
 validator/nyc_pad.py         NYC PAD aliases and house-number ranges
+validator/usps.py            USPS tables: NYC city names, city spellings
 validator/nyc_geosupport.py  Optional Geosupport path
 validator/classify.py        Scores -> status rules
 validator/pipeline.py        Column mapping and output table

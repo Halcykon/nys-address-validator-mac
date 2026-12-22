@@ -22,7 +22,7 @@ def test_house_and_zip():
 
 def test_from_parts_moves_number_and_unit():
     a = from_parts(None, "123 Main St Apt 4B", None, "Albany", "12207")
-    assert (a.house, a.unit) == ("123", "4B")
+    assert (a.house, a.unit) == ("123", "APT 4B")
     assert a.street_key == "MAIN ST"
 
 
@@ -30,7 +30,7 @@ def test_parse_full():
     a = parse_full("268 West 42nd Street Apt 4B, New York NY 10036")
     assert a.house_key == "268"
     assert a.street_key == "W 42 ST"
-    assert a.unit == "4B"
+    assert a.unit == "APT 4B"
     assert a.zip_key == "10036"
 
 

@@ -58,6 +58,7 @@ def test_pad_only_range(matcher):
     o = one(matcher, "510", "W 44th St", "New York", "10036")
     assert (o.status, o.source) == ("VALID", "NYC PAD")
     assert o.bbl.startswith("1")
+    assert o.std_city == "NEW YORK"  # the USPS city, not "MANHATTAN"
     # Wrong side of the street / out of range: never VALID or FIXED.
     # (REVIEW is allowed: the house-typo step can offer a nearby real number.)
     for h in ("511", "530"):

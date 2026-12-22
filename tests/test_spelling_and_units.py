@@ -87,29 +87,29 @@ def test_second_spelling_check():
 
 
 def test_unit_text_in_the_street_column():
-    assert split_unit("Main St Apt 4B") == ("MAIN ST", "4B")
-    assert split_unit("Main St #4B") == ("MAIN ST", "4B")
-    assert split_unit("Main St, Apt. 2-B") == ("MAIN ST", "2-B")
-    assert split_unit("Main St 2nd Fl") == ("MAIN ST", "2ND FL")
+    assert split_unit("Main St Apt 4B") == ("MAIN ST", "APT 4B")
+    assert split_unit("Main St #4B") == ("MAIN ST", "# 4B")
+    assert split_unit("Main St, Apt. 2-B") == ("MAIN ST", "APT 2-B")
+    assert split_unit("Main St 2nd Fl") == ("MAIN ST", "FL 2")
     assert split_unit("Main St Bldg 2 Apt 3") == ("MAIN ST", "BLDG 2 APT 3")
     assert split_unit("Main St Lot 12") == ("MAIN ST", "LOT 12")
-    assert split_unit("Apt 4B 123 Main St") == ("123 MAIN ST", "4B")
+    assert split_unit("Apt 4B 123 Main St") == ("123 MAIN ST", "APT 4B")
     # Street names with these words stay complete.
     for name in ("TRAILER PARK RD", "POST OFFICE RD", "FRONT ST", "PARKING LOT RD", "STATE ROUTE 9",
                  "W 42ND ST", "UNIT ST"):
         assert split_unit(name) == (name, "")
     a = from_parts(None, "Apt 4B 123 Main St", None, "Albany", "12207")
-    assert (a.house, a.unit, a.street_key) == ("123", "4B", "MAIN ST")
-    assert unit_label("4B") == "UNIT 4B" and unit_label("LOT 12") == "LOT 12"
-    assert unit_label("2ND FL") == "2ND FL" and unit_label("REAR") == "REAR" and unit_label("") == ""
+    assert (a.house, a.unit, a.street_key) == ("123", "APT 4B", "MAIN ST")
+    assert unit_label("4B") == "# 4B" and unit_label("LOT 12") == "LOT 12"
+    assert unit_label("2ND FL") == "FL 2" and unit_label("REAR") == "REAR" and unit_label("") == ""
     assert unit_tail("4B") and unit_tail("12") and unit_tail("REAR") and unit_tail("B")
     assert not unit_tail("S") and not unit_tail("EXT") and not unit_tail("AVE") and not unit_tail("MAIN")
 
 
 # ------------------------------------------------------ with the database
 def test_unit_at_the_end_of_a_real_street(matcher):
-    for street, unit, label in [("Main St 4B", "4B", "UNIT 4B"), ("Main St Rear", "REAR", "REAR"),
-                                ("Main St #4B", "4B", "UNIT 4B"), ("Main St 2nd Fl", "2ND FL", "2ND FL")]:
+    for street, unit, label in [("Main St 4B", "# 4B", "# 4B"), ("Main St Rear", "REAR", "REAR"),
+                                ("Main St #4B", "# 4B", "# 4B"), ("Main St 2nd Fl", "FL 2", "FL 2")]:
         o = one(matcher, "12", street, "Albany", "12207")
         assert o.status in ("VALID", FIXED), (street, o.status, o.reason)
         assert (o.std_street, o.std_unit) == ("MAIN STREET", unit), street
@@ -178,8 +178,8 @@ def test_one_line_address_with_commas():
     for line, want in [
         ("10 Bell Circle, Port Jefferson, NY 11777", ("10", "BELL CIR", "", "PORT JEFFERSON", "11777")),
         ("89 Old State Road, De Kalb Junction, NY 13630", ("89", "OLD STATE RD", "", "DE KALB JUNCTION", "13630")),
-        ("268 West 42nd Street Apt 4B, New York NY 10036", ("268", "W 42 ST", "4B", "NEW YORK", "10036")),
-        ("123 Main St, Apt 4B, Albany, NY 12207", ("123", "MAIN ST", "4B", "ALBANY", "12207")),
+        ("268 West 42nd Street Apt 4B, New York NY 10036", ("268", "W 42 ST", "APT 4B", "NEW YORK", "10036")),
+        ("123 Main St, Apt 4B, Albany, NY 12207", ("123", "MAIN ST", "APT 4B", "ALBANY", "12207")),
         ("123 Main St, New York, New York 10001", ("123", "MAIN ST", "", "NEW YORK", "10001")),
         ("1 Corning Tower, Albany, NY 12207-1234", ("1", "CORNING TOWER", "", "ALBANY", "12207")),
         ("123 Main St, Albany", ("123", "MAIN ST", "", "ALBANY", "")),

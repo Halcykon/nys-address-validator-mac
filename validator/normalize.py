@@ -59,10 +59,10 @@ OTHER_WORDS = {"SAINT": "ST", "MOUNT": "MT", "FORT": "FT"}
 # Unit words (USPS Publication 28, Appendix C2). UNIT_STRONG words are not
 # street-name words. They start the unit text if a unit number follows, or
 # if they are the last word ("MAIN ST APT 4B", "MAIN ST BSMT").
-UNIT_STRONG = {"APT", "APARTMENT", "UNIT", "STE", "SUITE", "BLDG", "BUILDING", "RM", "ROOM", "FL",
-               "FLR", "FLOOR", "BSMT", "BASEMENT", "PH", "PENTHOUSE", "TRLR", "TRAILER", "LOT", "DEPT",
-               "OFC", "SPC", "#"}
-# After these words, only the unit number is kept ("APT 4B" -> "4B").
+UNIT_STRONG = {"APT", "APARTMENT", "UNIT", "STE", "SUITE", "BLDG", "BUILDING", "BLDNG", "BLDING", "RM",
+               "ROOM", "FL", "FLR", "FLOOR", "BSMT", "BASEMENT", "PH", "PENTHOUSE", "TRLR", "TRAILER", "LOT",
+               "DEPT", "OFC", "SPC", "#"}
+# Unit words that come before a unit number ("APT 4B 123 MAIN ST").
 UNIT_PLAIN = {"APT", "APARTMENT", "UNIT", "STE", "SUITE", "RM", "ROOM", "#"}
 UNIT_FLOOR = {"FL", "FLR", "FLOOR"}
 # These words are a unit only at the end of a street that is in the
@@ -70,6 +70,19 @@ UNIT_FLOOR = {"FL", "FLR", "FLOOR"}
 # so the matcher decides (see StatewideMatcher._peel_unit).
 UNIT_WEAK = {"REAR", "FRONT", "FRNT", "UPPER", "UPPR", "LOWER", "LOWR", "UPSTAIRS", "DOWNSTAIRS",
              "BSMT", "BASEMENT", "PH"}
+# USPS Publication 28, Appendix C2: unit words and their short forms.
+USPS_UNIT = {
+    "APARTMENT": "APT", "APT": "APT", "BUILDING": "BLDG", "BLDG": "BLDG", "BLDNG": "BLDG",
+    "BLDING": "BLDG", "FLOOR": "FL", "FLR": "FL", "FL": "FL", "SUITE": "STE", "STE": "STE",
+    "UNIT": "UNIT", "ROOM": "RM", "RM": "RM", "DEPARTMENT": "DEPT", "DEPT": "DEPT",
+    "LOT": "LOT", "TRAILER": "TRLR", "TRLR": "TRLR", "SPACE": "SPC", "SPC": "SPC",
+    "HANGAR": "HNGR", "HNGR": "HNGR", "PIER": "PIER", "SLIP": "SLIP", "STOP": "STOP", "KEY": "KEY",
+    "BASEMENT": "BSMT", "BSMT": "BSMT", "FRONT": "FRNT", "FRNT": "FRNT", "LOBBY": "LBBY",
+    "LBBY": "LBBY", "LOWER": "LOWR", "LOWR": "LOWR", "OFFICE": "OFC", "OFC": "OFC",
+    "PENTHOUSE": "PH", "PH": "PH", "REAR": "REAR", "SIDE": "SIDE", "UPPER": "UPPR", "UPPR": "UPPR",
+}
+# These short forms need no unit number ("REAR", "BSMT").
+USPS_UNIT_NO_NUMBER = {"BSMT", "FRNT", "LBBY", "LOWR", "OFC", "PH", "REAR", "SIDE", "UPPR"}
 _UNIT_ID_RE = re.compile(r"[A-Z]|[A-Z]{0,2}\d[A-Z0-9-]*")   # A, 4B, B12, 2-B, 12
 _NUMBER_RE = re.compile(r"\d+(ST|ND|RD|TH)?")
 ORDINAL_RE = re.compile(r"^(\d+)(ST|ND|RD|TH)$")
@@ -324,6 +337,8 @@ def zip_key(z: str | None) -> str:
         return ""
     if len(s) == 9:
         s = s[:5]
+    elif len(s) == 6 and s[0] == "0":
+        s = s[1:]  # "012207": an extra zero in front
     if 3 <= len(s) < 5:
         s = s.zfill(5)  # Excel dropped the leading zero (06390 Fishers Island)
     return s[:5] if len(s) >= 5 else ""
@@ -352,6 +367,13 @@ class Address:
     zip: str = ""
     state: str = ""
     notes: list[str] = field(default_factory=list)
+    po_box: bool = False   # a PO Box, not a street address
+    remarks: list[str] = field(default_factory=list)   # shown to the user in "details"
+
+    @property
+    def out_of_state(self) -> bool:
+        """True if the state is another US state ('NJ', 'NEW JERSEY'). Empty or NY: False."""
+        return _clean(self.state) in OTHER_STATES
 
     @property
     def street_key(self) -> str:
@@ -375,14 +397,63 @@ def _unit_id(tok: str) -> bool:
 
 
 def _unit_text(toks: list[str]) -> str:
-    """Unit words -> the unit value: ['APT', '4B'] -> '4B', ['BLDG', '2', 'APT', '3'] -> 'BLDG 2 APT 3'."""
-    toks = [t for i, t in enumerate(toks) if not (t == "#" and i > 0)]
-    if toks and toks[0] in UNIT_PLAIN:
-        if len(toks) <= 2:
-            return " ".join(toks[1:])
-        if toks[0] == "#":
-            toks = toks[1:]
-    return " ".join(toks)
+    """Unit words in USPS form: ['APARTMENT', '4B'] -> 'APT 4B', ['#', '4B'] -> '# 4B'."""
+    return usps_unit(" ".join(toks))
+
+
+def _unit_tokens(text: str) -> list[str]:
+    """Words of a unit text. A '#' is a word by itself: '#2ND FL' -> ['#', '2ND', 'FL']."""
+    s = _HASH_RE.sub(" # ", str(text or "").upper()).replace("#", " HASHMARK ")
+    return ["#" if t == "HASHMARK" else t.strip("-") for t in _clean(s).split() if t.strip("-")]
+
+
+def usps_unit(text: str | None) -> str:
+    """A unit in USPS form (Publication 28): the short unit word, then the number.
+
+    'APARTMENT 1' -> 'APT 1', 'BLDING 18 APT 15' -> 'BLDG 18 APT 15',
+    '2ND FLOOR' -> 'FL 2', '2ND FL REAR' -> 'FL 2 REAR', '#7' -> '# 7'.
+    A unit number without a unit word gets '#' ('4B' -> '# 4B'): USPS uses
+    '#' when the kind of unit is not known.
+    """
+    toks = _unit_tokens(text)
+    out: list[str] = []
+    i, n = 0, len(toks)
+    while i < n:
+        t = toks[i]
+        nxt = toks[i + 1] if i + 1 < n else ""
+        after = toks[i + 2] if i + 2 < n else ""
+        if t == "#" and nxt and _NUMBER_RE.fullmatch(nxt) and USPS_UNIT.get(after) == "FL":
+            i += 1  # "#2ND FL": the floor word tells the kind of unit
+            continue
+        if _NUMBER_RE.fullmatch(t) and USPS_UNIT.get(nxt) == "FL":
+            out.append(f"FL {re.sub(r'[A-Z]+$', '', t)}")  # "2ND FLOOR" -> "FL 2"
+            i += 2
+            continue
+        if t in USPS_UNIT:
+            word = USPS_UNIT[t]
+            j = i + 1
+            if j < n and toks[j] == "#":
+                j += 1  # "APT #4" -> "APT 4"
+            if j < n and toks[j] not in USPS_UNIT and toks[j] != "#":
+                num = toks[j]
+                if word == "FL":
+                    num = re.sub(r"(?<=\d)(ST|ND|RD|TH)$", "", num)  # "FLOOR 2ND" -> "FL 2"
+                out.append(f"{word} {num}")
+                i = j + 1
+            else:
+                out.append(word)
+                i += 1
+            continue
+        if t == "#":
+            if nxt and nxt not in USPS_UNIT and nxt != "#":
+                out.append(f"# {nxt}")
+                i += 2
+            else:
+                i += 1
+            continue
+        out.append(f"# {t}")
+        i += 1
+    return " ".join(out)
 
 
 def split_unit(street_line: str) -> tuple[str, str]:
@@ -399,10 +470,11 @@ def split_unit(street_line: str) -> tuple[str, str]:
     toks = ["#" if t == "HASHMARK" else t for t in s.split()]
     if not toks:
         return "", ""
-    # The unit before the house number.
-    if (len(toks) >= 4 and toks[0] in UNIT_PLAIN and _unit_id(toks[1]) and toks[1] != toks[0]
-            and toks[2][0].isdigit()):
-        return " ".join(toks[2:]), toks[1]
+    # The unit before the house number ("APT 4B 123 MAIN ST", "BLDG C 305 LINDEN BLVD").
+    lead = _lead_unit(toks)
+    if lead:
+        rest, unit = split_unit(" ".join(toks[lead:]))
+        return rest, " ".join(x for x in (_unit_text(toks[:lead]), unit) if x)
     last = len(toks) - 1
     for p in range(1, len(toks)):
         if toks[p] not in UNIT_STRONG:
@@ -419,15 +491,45 @@ def split_unit(street_line: str) -> tuple[str, str]:
     return " ".join(toks), ""
 
 
+_HOUSE_RE = re.compile(r"\d+[A-Z]?(?:-\d+[A-Z]?)?")
+
+
+def _lead_unit(toks: list[str]) -> int:
+    """How many words at the start are unit text before the house number: 2 for
+    ['BLDG', 'C', '305', 'LINDEN', 'BLVD']. 0 if the text does not start with a unit."""
+    i = 0
+    while i + 1 < len(toks) and toks[i] in UNIT_STRONG and toks[i] not in UNIT_FLOOR and (
+            _unit_id(toks[i + 1]) and toks[i + 1] not in UNIT_STRONG):
+        i += 2
+    if i and i + 1 < len(toks) and _HOUSE_RE.fullmatch(toks[i]) and toks[i + 1][0].isalpha():
+        return i
+    return 0
+
+
+def lead_text(toks: list[str]) -> int:
+    """How many words at the start are a name before the house number, such as a
+    business name ('SUPER 8- 4450 EASTERN BLVD' -> 2). 0 if there is no such name.
+
+    Only when a house number and a street name that is not only a suffix come
+    after it, so 'W 42 ST' and 'COUNTY ROUTE 12' are not changed.
+    """
+    if not toks or toks[0][0].isdigit() or _lead_unit(toks):
+        return 0
+    for k in range(1, min(5, len(toks) - 1)):
+        before = toks[:k]
+        if any(t in _NUMBER_NAME_WORDS or t in SUFFIXES or t in UNIT_STRONG for t in before):
+            return 0
+        if all(t in DIRECTIONS for t in before):
+            return 0
+        if (_HOUSE_RE.fullmatch(toks[k]) and toks[k + 1][0].isalpha() and toks[k + 1] not in SUFFIXES
+                and toks[k + 1] not in UNIT_STRONG):
+            return k
+    return 0
+
+
 def unit_label(unit: str | None) -> str:
-    """Text for an address line: '4B' -> 'UNIT 4B', 'LOT 12' -> 'LOT 12', '2ND FL' -> '2ND FL'."""
-    u = " ".join(str(unit or "").upper().split())
-    if not u:
-        return ""
-    t = u.split()
-    if t[0] in UNIT_STRONG or t[0] in UNIT_WEAK or t[-1] in UNIT_FLOOR:
-        return u
-    return f"UNIT {u}"
+    """Text for an address line, in USPS form: '4B' -> '# 4B', 'APT 1' -> 'APT 1', '2ND FL' -> 'FL 2'."""
+    return usps_unit(unit)
 
 
 _LEAD_ORDINAL_RE = re.compile(r"^\d+(?:ST|ND|RD|TH)\s+(?=\d)")
@@ -444,15 +546,96 @@ def _drop_ordinals(house: str) -> str:
     return " ".join(keep) if keep and len(keep) < len(toks) else house
 
 
+def _no_float_zero(v) -> str:
+    """'7.0' -> '7': a number that a spreadsheet or export wrote as a decimal.
+
+    Without this, cleaning removes the dot and '7.0' becomes house 70.
+    """
+    t = "" if v is None else str(v).strip()
+    m = re.fullmatch(r"(\d+)\.0+", t)
+    return m.group(1) if m else t
+
+
+# "PO BOX 12", "P O BOX 12", "POB 12", "POST OFFICE BOX 12", "BOX 12" (after _clean()).
+PO_BOX_RE = re.compile(r"^(P ?O ?B(OX)?|POST OFFICE BOX|BOX)\s*#?\s*\d")
+
+# States and territories other than New York (USPS codes and names), after _clean().
+OTHER_STATES = {
+    "AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DE", "DC", "FL", "GA", "HI", "ID", "IL", "IN", "IA",
+    "KS", "KY", "LA", "ME", "MD", "MA", "MI", "MN", "MS", "MO", "MT", "NE", "NV", "NH", "NJ", "NM",
+    "NC", "ND", "OH", "OK", "OR", "PA", "RI", "SC", "SD", "TN", "TX", "UT", "VT", "VA", "WA", "WV",
+    "WI", "WY", "PR", "VI", "GU", "AS", "MP", "AA", "AE", "AP",
+    "ALABAMA", "ALASKA", "ARIZONA", "ARKANSAS", "CALIFORNIA", "COLORADO", "CONNECTICUT", "DELAWARE",
+    "DISTRICT OF COLUMBIA", "FLORIDA", "GEORGIA", "HAWAII", "IDAHO", "ILLINOIS", "INDIANA", "IOWA",
+    "KANSAS", "KENTUCKY", "LOUISIANA", "MAINE", "MARYLAND", "MASSACHUSETTS", "MICHIGAN", "MINNESOTA",
+    "MISSISSIPPI", "MISSOURI", "MONTANA", "NEBRASKA", "NEVADA", "NEW HAMPSHIRE", "NEW JERSEY",
+    "NEW MEXICO", "NORTH CAROLINA", "NORTH DAKOTA", "OHIO", "OKLAHOMA", "OREGON", "PENNSYLVANIA",
+    "RHODE ISLAND", "SOUTH CAROLINA", "SOUTH DAKOTA", "TENNESSEE", "TEXAS", "UTAH", "VERMONT",
+    "VIRGINIA", "WASHINGTON", "WEST VIRGINIA", "WISCONSIN", "WYOMING", "PUERTO RICO",
+}
+_STATE_CODES = sorted((x for x in OTHER_STATES if len(x) == 2), key=len)
+_STATE_NAMES = sorted((x for x in OTHER_STATES if len(x) > 2), key=len, reverse=True)
+# A state at the end of a text: a code (only together with a ZIP, see _parse_commas) or a name.
+_TAIL_OTHER_CODE_RE = re.compile(r"(?:^|\s)(" + "|".join(_STATE_CODES) + r")$", re.IGNORECASE)
+_TAIL_OTHER_NAME_RE = re.compile(r"(" + "|".join(_STATE_NAMES) + r")", re.IGNORECASE)
+
+
+_NY_ZIP_RE = re.compile(r"1[0-4]\d{3}|0639\d|00501|00544")
+_CITY_DIGITS_RE = re.compile(r"(?<=[A-Z])\d+$")
+
+
+def _zip_in_street(street: str) -> tuple[str, str, str]:
+    """'E 29TH ST 10016 316' -> ('E 29TH ST', '10016', '316'): a ZIP code after the
+    street name, maybe with a unit number after it. Only directly after a street
+    suffix or direction, and with at most 2 words after it."""
+    toks = street.split()
+    for i in range(1, len(toks)):
+        if (_NY_ZIP_RE.fullmatch(toks[i]) and (toks[i - 1] in SUFFIXES or toks[i - 1] in DIRECTIONS)
+                and len(toks) - i - 1 <= 2):
+            return " ".join(toks[:i]), toks[i], " ".join(toks[i + 1:])
+    return street, "", ""
+
+
+def _city_text(city: str, a: "Address") -> str:
+    """'NEW YOR809' -> 'NEW YOR': numbers stuck to the end of a city name are left out."""
+    c = _clean(city)
+    fixed = " ".join(_CITY_DIGITS_RE.sub("", w) for w in c.split())
+    if fixed != c:
+        a.remarks.append(f"numbers left out of the city: {c}")
+    return fixed
+
+
 def from_parts(house=None, street=None, unit=None, city=None, zip=None, state=None) -> Address:
     """Build an Address from split columns.
 
     When the house column is empty but the street column starts with a
     number, the number is moved to the house field.
     """
-    a = Address(house=_drop_ordinals(_clean(house)), city=_clean(city), zip=str(zip or "").strip(),
-                state=_clean(state), unit=_clean(unit))
-    st, unit_from_street = split_unit(street or "")
+    a = Address(house=_drop_ordinals(_clean(_no_float_zero(house))),
+                zip=str(zip or "").strip(), state=_clean(state), unit=usps_unit(unit))
+    a.city = _city_text(city, a)
+    a.po_box = bool(PO_BOX_RE.match(_clean(street))) or bool(PO_BOX_RE.match(_clean(house)))
+    street = str(street or "")
+    if not a.city and "," in street:
+        # "29TH ST, NEW YORK": a city after a comma in the street column.
+        head, tail = street.rsplit(",", 1)
+        t = _clean(tail).split()
+        if t and t[0][0].isalpha() and not any(w in UNIT_STRONG or w in USPS_UNIT for w in t) and (
+                not split_unit("1 X " + tail)[1]) and not _clean(head).split()[-1:] == ["#"]:
+            a.city, street = _city_text(" ".join(t), a), head
+    if not a.house:
+        toks = _unit_tokens(street)
+        k = lead_text(toks)
+        if k:
+            a.remarks.append(f"text before the house number left out: {' '.join(toks[:k])}")
+            street = " ".join(toks[k:])
+    st, unit_from_street = split_unit(street)
+    st, zip_in_street, unit_after_zip = _zip_in_street(st)
+    if zip_in_street:
+        if not a.zip:
+            a.zip = zip_in_street
+        if unit_after_zip and not unit_from_street:
+            unit_from_street = usps_unit(unit_after_zip)
     if not a.house and _LEAD_ORDINAL_RE.match(st):
         st = _LEAD_ORDINAL_RE.sub("", st, count=1)  # "30TH 400 E 30TH" -> "400 E 30TH"
     if unit_from_street and not a.unit:
@@ -476,7 +659,12 @@ _US_MAP = {
 }
 
 
-_TAIL_ZIP_RE = re.compile(r"(?:^|\s)([0-9OIlS]{5})(?:-\d{4})?$")
+_TAIL_ZIP_RE = re.compile(r"(?:^|\s)([0-9OIlS]{5})(?:\s*-\s*\d{4}|\s+\d{4}|\s*-)?$")
+# A ZIP with too few or too many digits, only directly after the state ("ALBANY NY 1220").
+_TAIL_SHORT_ZIP_RE = re.compile(r"(?<=\s)(?:NY|N\.Y\.|NEW YORK)\s+(\d{3,4}|0\d{5})$", re.IGNORECASE)
+# A country after the ZIP ("NY 12207 USA", "NY 12207, United States").
+_TAIL_COUNTRY_RE = re.compile(r"(?<=\d)[\s,]+(USA|U\.S\.A\.?|US|U\.S\.|UNITED STATES(?: OF AMERICA)?)\.?\s*$",
+                              re.IGNORECASE)
 _TAIL_STATE_RE = re.compile(r"(?:^|\s)(NY|N\.Y\.|NEW YORK(?: STATE)?)$", re.IGNORECASE)
 
 
@@ -500,10 +688,32 @@ def _parse_commas(raw: str) -> Address | None:
         parts.pop()
     zip_, state = "", False
     m = _TAIL_ZIP_RE.search(parts[-1])
+    short = None if m else _TAIL_SHORT_ZIP_RE.search(parts[-1])
     if m and sum(ch.isdigit() for ch in m.group(1)) >= 3:
         zip_, parts[-1] = m.group(1), parts[-1][: m.start()].strip()
         if not parts[-1]:
             parts.pop()  # the ZIP was a part by itself
+    elif short:
+        # "ALBANY NY 1220": a ZIP with a digit missing. Keep the state, take the ZIP.
+        zip_, parts[-1] = short.group(1), parts[-1][: short.start(1)].strip()
+    other = ""
+    if len(parts) >= 2:
+        # Another state: a name as a part by itself (", NEW JERSEY"), or a code with
+        # a ZIP ("NJ 07030"). A name at the end of a city is a city ("PORT WASHINGTON").
+        m = (_TAIL_OTHER_NAME_RE.fullmatch(parts[-1]) if len(parts) > 2 else None) or (
+            _TAIL_OTHER_CODE_RE.search(parts[-1]) if zip_ else None)
+        if m and not _TAIL_STATE_RE.search(parts[-1]):
+            other, rest = m.group(1).upper(), parts[-1][: m.start()].strip()
+            if rest:
+                parts[-1] = rest
+            elif len(parts) > 2:
+                parts.pop()
+            else:
+                other = ""
+    if other:
+        city = parts[-1]
+        a = from_parts(street=" ".join(parts[:-1]), city=city, zip=zip_, state=other)
+        return a if a.house and a.street else None
     if len(parts) >= 2:
         m = _TAIL_STATE_RE.search(parts[-1])
         if m:
@@ -532,6 +742,31 @@ def parse_full(text: str | None) -> Address:
     raw = str(text or "").strip()
     if not raw or raw.upper() in {"NAN", "NONE"}:
         return Address()
+    raw = _TAIL_COUNTRY_RE.sub("", raw)
+    if PO_BOX_RE.match(_clean(raw)):
+        # A PO Box: the reference data has street addresses only. Keep the city and ZIP.
+        a = parse_full(re.sub(r"^[^,]*", "1 BOX", raw, count=1)) if "," in raw else Address()
+        return Address(street=_clean(raw.split(",")[0]), city=a.city, zip=a.zip, state=a.state,
+                       po_box=True)
+    # Text before the house number: a unit ("BLDG C 305 LINDEN BLVD") or a name
+    # ("SUPER 8- 4450 EASTERN BLVD"). Take it out before the parser sees it.
+    head, sep, rest = raw.partition(",")
+    toks = _unit_tokens(head)
+    lead_unit, remark = "", ""
+    k = _lead_unit(toks)
+    if k:
+        lead_unit = usps_unit(" ".join(toks[:k]))
+    else:
+        k = lead_text(toks)
+        if k:
+            remark = f"text before the house number left out: {' '.join(toks[:k])}"
+    if k:
+        a = parse_full(" ".join(toks[k:]) + sep + rest)
+        if lead_unit:
+            a.unit = " ".join(x for x in (lead_unit, a.unit) if x)
+        if remark:
+            a.remarks.insert(0, remark)
+        return a
     by_commas = _parse_commas(raw)
     if by_commas is not None:
         return by_commas

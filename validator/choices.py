@@ -105,7 +105,7 @@ GROUPS = [
     ("Sounds like another street",
      "No street with a similar spelling, but one that sounds the same. Check these with care."),
     ("Several possible matches",
-     "Two or more matches are almost equally good."),
+     "Two or more matches are almost equally good, so Match 1 can be wrong. Check these with care."),
     ("Only the ZIP code differs",
      "The street and house number match. The ZIP code in your file is different."),
     ("Street name corrected",
@@ -115,6 +115,11 @@ GROUPS = [
     ("Other",
      "Low match score for another reason."),
 ]
+
+
+# Groups where a wrong pick changes the place (house, street or town), or where Match 1 is a
+# guess (several matches). The app warns on these and always asks before a bulk choice.
+RISKY_GROUPS = {name: help_ for name, help_ in GROUPS[:4]}
 
 
 def problem_group(reason: pd.Series) -> pd.Series:

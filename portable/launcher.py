@@ -66,6 +66,8 @@ SKIP_ON_UPDATE = (".github/", "tests/", "pytest.ini", ".gitignore")
 EXECUTABLE_SUFFIXES = (".command", ".sh")
 # Packages that only the developers need.
 DEV_ONLY = {"pytest"}
+# CSV files to open in the validator (from the command line).
+APP_FILES: list[str] = []
 
 
 # ---------------------------------------------------------------- job state
@@ -239,7 +241,7 @@ def start_app() -> None:
         return
     APP_PROC = subprocess.Popen(
         [PY, "-m", "streamlit", "run", str(ROOT / "app.py"),
-         "--server.headless", "true", "--server.port", str(APP_PORT)],
+         "--server.headless", "true", "--server.port", str(APP_PORT), "--", *APP_FILES],
         cwd=ROOT)
     if not wait_for_url(f"http://localhost:{APP_PORT}/_stcore/health", 90):
         raise JobError("The validator did not start. Read the messages in the Terminal window.")
@@ -648,7 +650,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--setup", action="store_true", help="always show the setup page")
     ap.add_argument("--install", action="store_true", help="install the packages and exit")
     ap.add_argument("--no-browser", action="store_true")
+    ap.add_argument("files", nargs="*", help="CSV files to open in the validator")
     a = ap.parse_args(argv)
+    APP_FILES[:] = [str(Path(f).resolve()) for f in a.files]
     os.chdir(ROOT)
     DATA.mkdir(exist_ok=True)
 

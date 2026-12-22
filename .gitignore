@@ -12,3 +12,6 @@ data/pad/
 portable/build_info.json
 phase0_output/
 phase0_output_large/
+data/review_saves/
+data/settings.json
+data/output_columns.json

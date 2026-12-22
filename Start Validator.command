@@ -1,7 +1,17 @@
 #!/bin/bash
 # Starts the NY Address Validator in your browser. No admin rights needed.
 # Double-click this file in Finder. To stop the validator, close this window.
+# In Terminal you can also give CSV files: ./Start\ Validator.command a.csv b.csv
+# Make the paths of the given files complete before the "cd" below.
+ARGS=()
+for f in "$@"; do
+  case "$f" in
+    /*|-*) ARGS+=("$f") ;;
+    *) ARGS+=("$PWD/$f") ;;
+  esac
+done
 cd "$(dirname "$0")" || exit 1
+set -- "${ARGS[@]}"
 . scripts/mac_common.sh
 
 clear_quarantine
@@ -28,21 +38,14 @@ if [ -n "$VALIDATOR_SETUP_ONLY" ]; then
 fi
 
 URL="http://localhost:8501"
-# Open the browser when the page is ready (at most 60 seconds).
+# The loading page shows a progress bar and opens the validator when it is ready.
 if [ -z "$VALIDATOR_NO_BROWSER" ]; then
-  (
-    for _ in $(seq 1 60); do
-      if curl -s -o /dev/null "$URL/_stcore/health"; then
-        open "$URL"
-        exit 0
-      fi
-      sleep 1
-    done
-  ) &
+  open "scripts/loading.html"
 fi
 
 echo
-echo "Opening $URL ..."
+echo "Starting the validator. Your browser shows the progress."
 echo "To stop the validator, close this window (click Terminate if Terminal asks)."
 echo
-"$VENV_PY" -m streamlit run app.py --server.headless true
+# CSV files given to this file (for example in Terminal) open in the validator.
+"$VENV_PY" -m streamlit run app.py --server.headless true -- "$@"
