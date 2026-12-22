@@ -31,7 +31,7 @@ import tempfile
 import urllib.error
 import urllib.request
 import zipfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = "Halcykon/nys-address-validator-mac"
@@ -133,8 +133,9 @@ def read_retired(src_root: Path) -> list[str]:
             line = line.strip().replace("\\", "/")
             if not line or line.startswith("#"):
                 continue
-            p = Path(line.rstrip("/"))
-            if (p.is_absolute() or ":" in line or ".." in p.parts or not p.parts
+            p = PurePosixPath(line.rstrip("/"))
+            # "/x" is not "absolute" for Windows paths, so check "/" itself.
+            if (line.startswith("/") or ":" in line or ".." in p.parts or not p.parts
                     or p.parts[0] in KEEP or p.parts[0].startswith(".")):
                 continue
             out.append(line)
@@ -153,6 +154,8 @@ def remove_retired(src_root: Path, dst_root: Path) -> tuple[list[str], list[str]
         if (src_root / rel).exists():
             continue
         dst = dst_root / rel
+        if dst_root.resolve() not in dst.resolve().parents:
+            continue
         try:
             if dst.is_symlink() or dst.is_file():
                 dst.unlink()
