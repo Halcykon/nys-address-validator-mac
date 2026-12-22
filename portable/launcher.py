@@ -453,6 +453,17 @@ def sha_from_refs(data: bytes) -> str:
     return ""
 
 
+def update_tool():
+    """The update program (scripts/update_tool.py). It knows the old and the
+    new folder layout and the list of retired files."""
+    import importlib.util
+    path = HERE.parent / "scripts" / "update_tool.py"
+    spec = importlib.util.spec_from_file_location("update_tool", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def job_update() -> str:
     JOB.set("Looking for a new version on GitHub...", None)
     sha, date = newest_commit()
@@ -461,19 +472,31 @@ def job_update() -> str:
         return f"You have the newest version ({sha[:7]}, {date})."
     zp = download(f"https://codeload.github.com/{REPO}/zip/{sha}",
                   DOWNLOADS / "update.zip", "the new version")
-    old_reqs = (ROOT / "requirements.txt").read_text(encoding="utf-8")
+    upd = update_tool()
+    old_req_file = upd.requirements_file(ROOT)
+    old_reqs = old_req_file.read_bytes() if old_req_file.exists() else b""
     with tempfile.TemporaryDirectory() as tmp:
         with zipfile.ZipFile(zp) as z:
             z.extractall(tmp)
         tops = [p for p in Path(tmp).iterdir() if p.is_dir()]
-        if len(tops) != 1 or not (tops[0] / "app.py").exists():
+        if len(tops) != 1 or upd.program_dir(tops[0]) is None:
             raise JobError("The downloaded update has an unexpected layout. Nothing was changed.")
         stop_app()
         changed = copy_update(tops[0], ROOT)
+        removed, failed_rm = upd.remove_retired(tops[0], ROOT)
     zp.unlink(missing_ok=True)
-    BUILD_INFO.write_text(json.dumps({"commit": sha, "date": date}), encoding="utf-8")
+    info = upd.build_info_file(ROOT)
+    info.parent.mkdir(exist_ok=True)
+    info.write_text(json.dumps({"commit": sha, "date": date}), encoding="utf-8")
     JOB.add(f"Changed {len(changed)} files: " + ", ".join(changed[:30]))
-    if (ROOT / "requirements.txt").read_text(encoding="utf-8") != old_reqs:
+    if removed:
+        JOB.add(f"Deleted {len(removed)} old files that the new version does not use: "
+                + ", ".join(removed[:30]))
+    if failed_rm:
+        JOB.add("These old files could not be deleted. You can delete them yourself: "
+                + ", ".join(failed_rm))
+    new_req_file = upd.requirements_file(ROOT)
+    if new_req_file.exists() and new_req_file.read_bytes() != old_reqs:
         JOB.add("The package list changed. Installing the packages again...")
         job_install()
     return (f"Updated to version {sha[:7]} ({date or 'newest'}). Your data was kept. Close the Terminal "

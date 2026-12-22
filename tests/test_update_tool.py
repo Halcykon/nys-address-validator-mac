@@ -115,3 +115,83 @@ def test_requirements_change_triggers_install(tmp_path, old, monkeypatch):
 def test_commit_of_ignores_bad_comment(tmp_path):
     assert update_tool.commit_of(make_zip(tmp_path / "a.zip", NEW, comment="hello")) == ""
     assert update_tool.commit_of(make_zip(tmp_path / "b.zip", NEW)) == SHA
+
+
+# The new folder layout: program files in "program", and a list of old files
+# that the new version does not use any more (retired_files.txt).
+NEW_LAYOUT = {
+    "1 Start Validator.command": "#!/bin/bash\n",
+    "program/app.py": "new app",
+    "program/validator/core.py": "new core",
+    "program/requirements.txt": "duckdb\n",
+    "program/retired_files.txt": "\n".join([
+        "# old names",
+        "app.py",
+        "requirements.txt",
+        "Update Validator.command",
+        "validator/",
+        "not-there.txt",
+        "data/ny_addresses.duckdb",
+        ".venv/",
+        "../outside.txt",
+        "C:/Windows/x.txt",
+        "program/app.py",
+        "notes/",
+        "letters.txt",
+    ]),
+}
+
+
+def test_new_layout_is_accepted_and_old_files_are_deleted(tmp_path, old, monkeypatch, capsys):
+    calls = []
+    monkeypatch.setattr(update_tool, "reinstall_packages", lambda r: calls.append(r) or True)
+    (old / "Update Validator.command").write_text("old launcher")
+    (old / "validator" / "__pycache__").mkdir()
+    (old / "validator" / "__pycache__" / "core.pyc").write_bytes(b"x")
+    (old / "notes").mkdir()
+    (old / "notes" / "mine.txt").write_text("user notes")
+    (old / "letters.txt").mkdir()  # listed as a file, but it is a folder: keep
+    (tmp_path / "outside.txt").write_text("keep")
+    z = make_zip(tmp_path / "u.zip", NEW_LAYOUT)
+    assert update_tool.update(old, z, check_open=False) == 0
+    assert (old / "program" / "app.py").read_text() == "new app"
+    assert (old / "1 Start Validator.command").exists()
+    for gone in ("app.py", "requirements.txt", "Update Validator.command", "validator"):
+        assert not (old / gone).exists(), gone
+    # never deleted: data, .venv, paths outside, and paths that the new version has
+    assert (old / "data" / "ny_addresses.duckdb").read_bytes() == b"MY DATA"
+    assert (old / ".venv").is_dir()
+    assert (tmp_path / "outside.txt").exists()
+    assert (old / "letters.txt").is_dir()
+    # a listed folder ("notes/") is deleted with its files
+    assert not (old / "notes").exists()
+    # same package list in a new place: no new install
+    assert calls == []
+    out = capsys.readouterr().out
+    assert "Deleted 5 old files and folders" in out
+    assert '"commit"' in (old / "portable" / "build_info.json").read_text()
+
+
+def test_retired_list_cannot_reach_kept_or_hidden_folders(tmp_path):
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "retired_files.txt").write_text(
+        "data/\npython/\n.venv/\n.git/\n.streamlit/\n/abs.txt\nC:\\x.txt\na/../../b\nok.txt\n")
+    assert update_tool.read_retired(src) == ["ok.txt"]
+
+
+def test_no_retired_list_deletes_nothing(tmp_path, old):
+    z = make_zip(tmp_path / "u.zip", NEW)
+    update_tool.update(old, z, check_open=False)
+    assert (old / "validator" / "removed.py").exists()
+
+
+def test_program_dir_finds_both_layouts(tmp_path):
+    a, b = tmp_path / "a", tmp_path / "b"
+    (a / "validator").mkdir(parents=True)
+    (a / "app.py").write_text("x")
+    (b / "program" / "validator").mkdir(parents=True)
+    (b / "program" / "app.py").write_text("x")
+    assert update_tool.program_dir(a) == a
+    assert update_tool.program_dir(b) == b / "program"
+    assert update_tool.program_dir(tmp_path) is None
