@@ -24,7 +24,7 @@ def test_bulk_option_1():
     res = frame()
     assert apply_choice(res, res.index, "Match 1") == 3
     assert list(res.status) == ["FIXED"] * 3
-    assert res.loc[1, "std_address"] == "5 Y AVE UNIT 4B, ALBANY NY 12208"
+    assert res.loc[1, "std_address"] == "5 Y AVE # 4B, ALBANY NY 12208"
     assert res.loc[0, ["std_house", "std_street", "std_city", "std_zip"]].tolist() == \
         ["12", "MAIN ST", "ALBANY", "12207"]
 

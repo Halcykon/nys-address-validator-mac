@@ -18,8 +18,12 @@ import re
 
 from .classify import VALID, Candidate, Result
 from .router import BOROUGH_LABEL
+from .usps import NYC_POSTAL_CITY
 
 SOURCE = "NYC PAD"
+
+
+_NOT_A_HOUSE_RE = re.compile(r"[A-Z]{2,}|[A-Z]\d")
 
 
 def house_sort(h: str) -> int | None:
@@ -86,17 +90,22 @@ class PadIndex:
     def range_match(self, boro: int, key: str, house: str, zip_: str = "") -> Candidate | None:
         hit = self.alias.get((boro, key))
         n = house_sort(house)
-        if not hit or n is None:
+        # "30TH400" is not a house number: never read it as house 30.
+        if not hit or n is None or _NOT_A_HOUSE_RE.search(str(house).upper()):
             return None
         rows = self.con.execute(
             """SELECT street_display, zip, bbl, bin, lo, hi FROM pad_ranges
                WHERE boro = ? AND grp = ? AND lo <= ? AND hi >= ? AND parity = ?
-               ORDER BY zip = ? DESC, hi - lo LIMIT 1""",
+               ORDER BY zip = ? DESC, hi - lo""",
             [boro, hit[0], n, n, parity(n), zip_ or ""]).fetchall()
+        # Only records with a USPS ZIP: PAD also has places with no ZIP or with
+        # ZIP 10000 (Central Park), which are not mailing addresses.
+        rows = [r for r in rows if (r[1] or "") in NYC_POSTAL_CITY]
         if not rows:
             return None
         st, z, bbl, bin_, *_ = rows[0]
-        return Candidate(1.0, house, st, BOROUGH_LABEL.get(boro, ""), z or "",
+        # The USPS city for the ZIP ("NEW YORK", "JAMAICA"), not the borough name.
+        return Candidate(1.0, house, st, NYC_POSTAL_CITY[z], z,
                          county=BOROUGH_LABEL.get(boro, ""),
                          extra={"bbl": bbl or "", "bin": bin_ or ""})
 

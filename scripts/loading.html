@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<!-- "Start Validator.command" opens this page while the validator starts.
+     It checks each half second if the validator answers, then opens it. -->
+<html lang="en"><head><meta charset="utf-8"><title>Starting NY Address Validator...</title>
+<style>
+ body{font-family:-apple-system,Segoe UI,Arial,sans-serif;background:#f6f7f9;color:#222;display:flex;
+      align-items:center;justify-content:center;height:100vh;margin:0}
+ .box{width:460px;text-align:center}
+ .bar{height:14px;background:#dde1e6;border-radius:7px;overflow:hidden;margin:18px 0 8px}
+ .fill{height:100%;width:0;background:#ff4b4b;transition:width .4s}
+ small{color:#666} a{color:#1a5fb4}
+</style></head><body><div class="box">
+ <h2>📍 Starting NY Address Validator...</h2>
+ <div class="bar"><div class="fill" id="fill"></div></div>
+ <div id="msg">Starting Python and loading the program. This usually takes 5-30 seconds.</div>
+ <p><small>Do not close the Terminal window. It runs the validator.</small></p>
+ <p id="late" style="display:none"><small>It takes longer than usual. Look at the Terminal
+  window for an error message, or <a href="http://localhost:8501">try to open the validator</a>.</small></p>
+</div>
+<script>
+ var url = "http://localhost:8501/", t0 = Date.now(), done = false;
+ var fill = document.getElementById("fill");
+ // The time to start is not known, so the bar is an estimate: it slows down near 90%.
+ setInterval(function () {
+   if (done) return;
+   var s = (Date.now() - t0) / 1000;
+   fill.style.width = (90 * (1 - Math.exp(-s / 12))) + "%";
+   if (s > 90) document.getElementById("late").style.display = "block";
+ }, 250);
+ // An image load is not blocked by the browser's cross-site rules, so it is a
+ // simple way to see if the validator answers.
+ function check() {
+   var img = new Image();
+   img.onload = function () {
+     done = true; fill.style.width = "100%";
+     document.getElementById("msg").textContent = "Ready. Opening the validator...";
+     setTimeout(function () { location.replace(url); }, 300);
+   };
+   img.onerror = function () { setTimeout(check, 500); };
+   img.src = url + "favicon.png?t=" + Date.now();
+ }
+ check();
+</script></body></html>

@@ -67,6 +67,35 @@ jobs:
       - name: Add NYC PAD
         run: '"./Add NYC PAD.command" sample/sample_pad_bobaadr.txt'
 
+      - name: Phase 0 probes and Show Wrong Rows run
+        run: |
+          "./Run Phase 0 Probes.command" --no-open --zips 20 --cases 5
+          test -f phase0_output/phase0_report.html
+          "./Show Wrong Rows.command" --dir phase0_output --no-open
+          test -f phase0_output/phase0_wrong_rows.html
+
+      - name: Make Desktop Shortcut writes a working launcher
+        run: |
+          mkdir -p "$RUNNER_TEMP/Desktop"
+          VALIDATOR_DESKTOP="$RUNNER_TEMP/Desktop" "./Make Desktop Shortcut.command"
+          f="$RUNNER_TEMP/Desktop/NY Address Validator.command"
+          test -x "$f"
+          grep -F "Start\ Validator.command" "$f"
+          /bin/bash -n "$f"
+
+      - name: Update Validator installs a ZIP and keeps the data
+        run: |
+          git archive --prefix=nys-address-validator-mac-main/ -o "$RUNNER_TEMP/u.zip" HEAD
+          cp -R . "$RUNNER_TEMP/old"
+          cd "$RUNNER_TEMP/old"
+          rm -rf .git
+          echo "old" > app.py
+          rm "Show Wrong Rows.command"
+          "./Update Validator.command" "$RUNNER_TEMP/u.zip"
+          cmp app.py "$GITHUB_WORKSPACE/app.py"
+          test -x "Show Wrong Rows.command"
+          test -f data/ny_addresses.duckdb
+
       - name: Start Validator serves the page
         run: |
           VALIDATOR_NO_BROWSER=1 "./Start Validator.command" > "$RUNNER_TEMP/st.log" 2>&1 &
