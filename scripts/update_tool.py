@@ -11,7 +11,9 @@ What it does:
    It never changes the data, .venv, python, or .git folders.
 4. Installs the Python packages again if requirements.txt changed.
 
-It does not delete old files. It uses only the Python standard library.
+It deletes an old file only when the new version names it in its list of
+retired files (retired_files.txt). It never deletes other files. It uses only
+the Python standard library.
 
     python scripts/update_tool.py              (download from GitHub)
     python scripts/update_tool.py --zip X.zip  (use a ZIP that you downloaded)
@@ -21,6 +23,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import socket
 import subprocess
 import sys
@@ -28,7 +31,7 @@ import tempfile
 import urllib.error
 import urllib.request
 import zipfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = "Halcykon/nys-address-validator-mac"
@@ -36,6 +39,10 @@ ZIP_URL = f"https://github.com/{REPO}/archive/refs/heads/main.zip"
 USER_AGENT = "nys-address-validator-mac-update"
 # Folders that an update must never replace or delete.
 KEEP = {"data", "python", ".venv", ".git"}
+# The new version can name old files and folders that it does not use any
+# more in this file (one path per line; a folder ends with "/"). It can be
+# in the top folder or in the "program" folder.
+RETIRED_LIST = "retired_files.txt"
 # Ports of the validator (8501) and the portable setup page (8502).
 PORTS = (8501, 8502)
 # Files that must keep the "can run" mark (the double-click launchers).
@@ -96,10 +103,75 @@ def extract(zip_path: Path, tmp: Path) -> Path:
     except zipfile.BadZipFile as e:
         raise UpdateError(f"The downloaded file is not a good ZIP file: {e}") from e
     tops = [p for p in tmp.iterdir() if p.is_dir()]
-    if len(tops) != 1 or not (tops[0] / "app.py").exists() \
-            or not (tops[0] / "validator").is_dir():
+    if len(tops) != 1 or program_dir(tops[0]) is None:
         raise UpdateError("The downloaded update has an unexpected layout. Nothing was changed.")
     return tops[0]
+
+
+def program_dir(top: Path) -> Path | None:
+    """The folder with app.py and validator/: the top folder (old layout)
+    or the "program" folder (new layout). None if neither."""
+    for d in (top, top / "program"):
+        if (d / "app.py").is_file() and (d / "validator").is_dir():
+            return d
+    return None
+
+
+def requirements_file(root: Path) -> Path:
+    p = root / "program" / "requirements.txt"
+    return p if p.exists() else root / "requirements.txt"
+
+
+def read_retired(src_root: Path) -> list[str]:
+    """Return the safe entries of the new version's list of retired files."""
+    out = []
+    for d in (src_root, src_root / "program"):
+        f = d / RETIRED_LIST
+        if not f.is_file():
+            continue
+        for line in f.read_text(encoding="utf-8", errors="replace").splitlines():
+            line = line.strip().replace("\\", "/")
+            if not line or line.startswith("#"):
+                continue
+            p = PurePosixPath(line.rstrip("/"))
+            # "/x" is not "absolute" for Windows paths, so check "/" itself.
+            if (line.startswith("/") or ":" in line or ".." in p.parts or not p.parts
+                    or p.parts[0] in KEEP or p.parts[0].startswith(".")):
+                continue
+            out.append(line)
+    return out
+
+
+def remove_retired(src_root: Path, dst_root: Path) -> tuple[list[str], list[str]]:
+    """Delete the old files and folders that the new version lists as retired.
+
+    Only a listed path is deleted, and only if the new version does not have
+    it. A folder is deleted only if the list names it with "/" at the end.
+    Returns (removed, failed)."""
+    removed, failed = [], []
+    for entry in read_retired(src_root):
+        rel = entry.rstrip("/")
+        if (src_root / rel).exists():
+            continue
+        dst = dst_root / rel
+        if dst_root.resolve() not in dst.resolve().parents:
+            continue
+        try:
+            if dst.is_symlink() or dst.is_file():
+                dst.unlink()
+            elif dst.is_dir() and entry.endswith("/"):
+                shutil.rmtree(dst)
+            else:
+                continue
+            removed.append(entry)
+        except OSError as e:
+            failed.append(f"{entry} ({e.strerror or e})")
+    return removed, failed
+
+
+def build_info_file(root: Path) -> Path:
+    p = root / "program" / "portable"
+    return (p if p.is_dir() else root / "portable") / "build_info.json"
 
 
 def plan_copy(src_root: Path, dst_root: Path) -> list[Path]:
@@ -153,7 +225,7 @@ def reinstall_packages(root: Path) -> bool:
         return True
     print("  Installing the Python packages again (1-2 minutes)...")
     rc = subprocess.call([str(py), "-m", "pip", "install", "--no-cache-dir",
-                          "-r", str(root / "requirements.txt")])
+                          "-r", str(requirements_file(root))])
     return rc == 0
 
 
@@ -171,10 +243,11 @@ def update(root: Path, zip_path: Path | None = None, check_open: bool = True) ->
             zip_path = download(ZIP_URL, tmp / "update.zip")
         sha = commit_of(zip_path)
         src = extract(zip_path, tmp / "x")
-        old_reqs = (root / "requirements.txt").read_bytes() \
-            if (root / "requirements.txt").exists() else b""
+        old_req_file = requirements_file(root)
+        old_reqs = old_req_file.read_bytes() if old_req_file.exists() else b""
         todo = plan_copy(src, root)
         if not todo:
+            remove_retired(src, root)
             print(f"You have the newest version{' (' + sha[:7] + ')' if sha else ''}. "
                   "Nothing changed.")
             return 0
@@ -184,6 +257,16 @@ def update(root: Path, zip_path: Path | None = None, check_open: bool = True) ->
         if len(todo) > 40:
             print(f"  ... and {len(todo) - 40} more")
         failed = copy_files(src, root, todo)
+        removed, failed_rm = ([], []) if failed else remove_retired(src, root)
+    if removed:
+        print(f"Deleted {len(removed)} old files and folders that the new version "
+              "does not use:")
+        for r in removed:
+            print("  " + r)
+    if failed_rm:
+        print("These old files could not be deleted. You can delete them yourself:")
+        for f in failed_rm:
+            print("  " + f)
     if failed:
         print("ERROR: These files could not be written. Close the validator and any "
               "program that uses them, then run the update again:")
@@ -192,12 +275,14 @@ def update(root: Path, zip_path: Path | None = None, check_open: bool = True) ->
         return 1
     if sha:
         try:
-            (root / "portable").mkdir(exist_ok=True)
-            (root / "portable" / "build_info.json").write_text(
+            info = build_info_file(root)
+            info.parent.mkdir(exist_ok=True)
+            info.write_text(
                 json.dumps({"commit": sha}), encoding="utf-8")
         except OSError:
             pass
-    if (root / "requirements.txt").read_bytes() != old_reqs:
+    new_req_file = requirements_file(root)
+    if new_req_file.exists() and new_req_file.read_bytes() != old_reqs:
         print("The package list changed.")
         if not reinstall_packages(root):
             print("ERROR: The package install failed. Read the messages above. See README.md.")
